@@ -127,6 +127,10 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper {
                         onSettingsClick = {
                             findNavController().navigate(R.id.nav_settings)
                         },
+                        onProfileClick = {
+                            com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
+                                .show(parentFragmentManager)
+                        },
                         scrollToTopTrigger = scrollToTopTrigger,
                         onScrollToTopDone = { scrollToTopTrigger = false },
                     )

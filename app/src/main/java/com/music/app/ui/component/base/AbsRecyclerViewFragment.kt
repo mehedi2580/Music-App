@@ -48,6 +48,9 @@ import com.music.app.extensions.whichFragment
 import com.music.app.ui.IScrollHelper
 import com.music.app.ui.dialogs.playlists.ImportPlaylistDialog
 import com.music.app.ui.screen.other.ShuffleModeFragment
+import com.music.app.ui.screen.profile.ProfileAvatarView
+import com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
+import com.music.app.ui.screen.profile.ProfileStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.zhanghai.android.fastscroll.FastScroller
@@ -73,6 +76,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         get() = isShuffleVisible
 
     private var shuffleButtonHiddenBySetting = false
+    private var profileAvatarView: ProfileAvatarView? = null
 
     // Installed in onStart and removed in onStop, so returning from Settings
     // to a still-created view always restores scroll hide/show behaviour.
@@ -133,6 +137,11 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
                     whichFragment<DialogFragment>("SHUFFLE_MODE")
                         ?.dismissAllowingStateLoss()
                 }
+            }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            ProfileStore.observe(requireContext()).collect { profile ->
+                profileAvatarView?.bind(profile, viewLifecycleOwner.lifecycleScope)
             }
         }
     }
@@ -253,10 +262,25 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
 
     override fun onCreateMenu(menu: Menu, inflater: MenuInflater) {
         inflater.inflate(R.menu.menu_library, menu)
+        val profileItem = menu.findItem(R.id.action_profile)
+        if (profileItem != null) {
+            val avatarView = ProfileAvatarView(requireContext()).apply {
+                setOnClickListener {
+                    ProfileBottomSheetDialogFragment.show(parentFragmentManager)
+                }
+                bind(ProfileStore.current(requireContext()), viewLifecycleOwner.lifecycleScope)
+            }
+            profileAvatarView = avatarView
+            profileItem.actionView = avatarView
+        }
     }
 
     override fun onMenuItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
+            R.id.action_profile -> {
+                ProfileBottomSheetDialogFragment.show(parentFragmentManager)
+                return true
+            }
             R.id.action_settings -> findNavController().navigate(R.id.nav_settings)
             R.id.action_scan -> mainActivity.scanAllPaths()
             R.id.action_equalizer -> findNavController().navigate(R.id.nav_equalizer)
@@ -287,6 +311,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     }
 
     override fun onDestroyView() {
+        profileAvatarView = null
         _binding?.recyclerView?.layoutManager = null
         _binding?.recyclerView?.adapter = null
         _binding = null

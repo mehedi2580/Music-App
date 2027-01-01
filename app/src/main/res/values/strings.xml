@@ -1112,4 +1112,18 @@
     <string name="uncaught_error_restart_app">Restart app</string>
     <string name="uncaught_error_github">Open issue on GitHub</string>
     <string name="uncaught_error_send">Send report</string>
+
+    <!-- Profile -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_default_name">Music</string>
+    <string name="profile_edit_title">Edit profile</string>
+    <string name="profile_edit_action">Edit profile</string>
+    <string name="profile_choose_photo">Choose photo</string>
+    <string name="profile_remove_photo">Remove photo</string>
+    <string name="profile_your_name">Your name</string>
+    <string name="profile_name_hint">Enter your name</string>
+    <string name="profile_save">Save</string>
+    <string name="profile_listening_history">Listening history</string>
+    <string name="profile_about_music">About Music</string>
+    <string name="profile_photo_save_error">Could not save profile photo.</string>
 </resources>

@@ -89,6 +89,8 @@ import com.music.app.ui.component.compose.rememberTopAppBarScrollBehavior
 import com.music.app.ui.component.views.TopAppBarLayout
 import com.music.app.ui.screen.library.LibraryViewModel
 import com.music.app.ui.screen.player.PlayerViewModel
+import com.music.app.ui.screen.profile.ProfileAvatarButton
+import com.music.app.ui.screen.profile.ProfileStore
 import com.music.app.util.APPBAR_MODE
 import com.music.app.util.AppBarMode
 import com.music.app.util.NOW_PLAYING_SCREEN
@@ -125,6 +127,7 @@ fun HomeScreen(
     onOpenSuggestion: (Suggestion) -> Unit,
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onProfileClick: () -> Unit = {},
     scrollToTopTrigger: Boolean = false,
     onScrollToTopDone: () -> Unit = {},
     homeViewModel: HomeViewModel = koinViewModel(),
@@ -134,6 +137,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val density = LocalDensity.current
 
+    val profile by ProfileStore.observe(context).collectAsStateWithLifecycle()
     val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val miniPlayerMargin by libraryViewModel.getMiniPlayerMargin().observeAsState(LibraryMargin(0))
 
@@ -1131,6 +1135,11 @@ fun HomeScreen(
                         colors = MenuDefaults.topAppBarMenuColors(
                             actionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         )
+                    )
+                    ProfileAvatarButton(
+                        profile = profile,
+                        onClick = onProfileClick,
+                        modifier = Modifier.padding(start = 4.dp)
                     )
                 },
                 headerMode = headerMode,
