@@ -50,9 +50,6 @@ import com.music.app.extensions.whichFragment
 import com.music.app.ui.IScrollHelper
 import com.music.app.ui.dialogs.playlists.ImportPlaylistDialog
 import com.music.app.ui.screen.other.ShuffleModeFragment
-import com.music.app.ui.screen.profile.LibraryActionsPillView
-import com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
-import com.music.app.ui.screen.profile.ProfileStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.zhanghai.android.fastscroll.FastScroller
@@ -80,7 +77,6 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         get() = isShuffleVisible
 
     private var shuffleButtonHiddenBySetting = false
-    private var actionsPillView: LibraryActionsPillView? = null
     private var optionsPopupMenu: PopupMenu? = null
 
     // Installed in onStart and removed in onStop, so returning from Settings
@@ -144,11 +140,6 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
                 }
             }
         }
-        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
-            ProfileStore.observe(requireContext()).collect { profile ->
-                actionsPillView?.bindProfile(profile, viewLifecycleOwner.lifecycleScope)
-            }
-        }
     }
 
     override fun onStart() {
@@ -197,39 +188,19 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         materialToolbar.navigationIcon = null
         materialToolbar.setNavigationOnClickListener(null)
         materialToolbar.isTitleCentered = false
+        // Reserve space for the persistent floating 3-icon Shift-style pill at top-end.
+        materialToolbar.setPaddingRelative(
+            materialToolbar.paddingStart,
+            materialToolbar.paddingTop,
+            144.dp(resources),
+            materialToolbar.paddingBottom
+        )
         val appName = resources.getString(titleRes)
         binding.appBarLayout.title = appName
-        attachActionsPill(materialToolbar)
     }
 
-    private fun attachActionsPill(materialToolbar: Toolbar) {
-        actionsPillView?.let { existing ->
-            (existing.parent as? ViewGroup)?.removeView(existing)
-        }
-        val pill = LibraryActionsPillView(requireContext()).apply {
-            setOnSearchClickListener {
-                findNavController().navigate(R.id.nav_search)
-            }
-            setOnMenuClickListener { anchor ->
-                showLibraryOptionsMenu(anchor)
-            }
-            setOnProfileClickListener {
-                ProfileBottomSheetDialogFragment.show(parentFragmentManager)
-            }
-            bindProfile(ProfileStore.current(requireContext()), viewLifecycleOwner.lifecycleScope)
-        }
-        val lp = Toolbar.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            44.dp(resources),
-            Gravity.END or Gravity.CENTER_VERTICAL
-        ).apply {
-            marginEnd = 12.dp(resources)
-        }
-        materialToolbar.addView(pill, lp)
-        actionsPillView = pill
-    }
-
-    private fun showLibraryOptionsMenu(anchor: View) {
+    fun showLibraryOptionsMenu(anchor: View) {
+        if (!isAdded || _binding == null) return
         optionsPopupMenu?.dismiss()
         val popup = PopupMenu(anchor.context, anchor, Gravity.END)
         onCreateMenu(popup.menu, popup.menuInflater)
@@ -349,7 +320,6 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     override fun onDestroyView() {
         optionsPopupMenu?.dismiss()
         optionsPopupMenu = null
-        actionsPillView = null
         _binding?.recyclerView?.layoutManager = null
         _binding?.recyclerView?.adapter = null
         _binding = null

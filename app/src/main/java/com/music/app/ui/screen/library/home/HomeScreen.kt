@@ -22,10 +22,12 @@ import android.content.res.Configuration
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -86,8 +88,6 @@ import com.music.app.ui.component.compose.rememberTopAppBarScrollBehavior
 import com.music.app.ui.component.views.TopAppBarLayout
 import com.music.app.ui.screen.library.LibraryViewModel
 import com.music.app.ui.screen.player.PlayerViewModel
-import com.music.app.ui.screen.profile.ProfileStore
-import com.music.app.ui.screen.profile.TopBarProfileActionsPill
 import com.music.app.util.APPBAR_MODE
 import com.music.app.util.AppBarMode
 import com.music.app.util.NOW_PLAYING_SCREEN
@@ -122,8 +122,6 @@ fun HomeScreen(
     onItemClick: (Any) -> Unit,
     onPlayAlbumClick: (Album) -> Unit,
     onOpenSuggestion: (Suggestion) -> Unit,
-    onSearchClick: () -> Unit,
-    onProfileClick: () -> Unit = {},
     scrollToTopTrigger: Boolean = false,
     onScrollToTopDone: () -> Unit = {},
     homeViewModel: HomeViewModel = koinViewModel(),
@@ -133,7 +131,6 @@ fun HomeScreen(
     val context = LocalContext.current
     val density = LocalDensity.current
 
-    val profile by ProfileStore.observe(context).collectAsStateWithLifecycle()
     val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val miniPlayerMargin by libraryViewModel.getMiniPlayerMargin().observeAsState(LibraryMargin(0))
 
@@ -1115,12 +1112,8 @@ fun HomeScreen(
                     )
                 },
                 actions = {
-                    TopBarProfileActionsPill(
-                        profile = profile,
-                        onSearchClick = onSearchClick,
-                        onProfileClick = onProfileClick,
-                        modifier = Modifier.padding(end = 4.dp)
-                    )
+                    // Reserve space for the persistent floating Shift-style actions pill.
+                    Spacer(Modifier.width(96.dp))
                 },
                 headerMode = headerMode,
                 scrollBehavior = scrollingBehavior,

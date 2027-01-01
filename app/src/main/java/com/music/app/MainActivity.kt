@@ -22,17 +22,37 @@ import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.os.Bundle
 import android.provider.MediaStore
+import android.util.TypedValue
+import android.view.ActionMode
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.view.forEach
+import androidx.core.view.get
+import androidx.core.view.size
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import androidx.navigation.NavController
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
-import androidx.navigation.ui.setupWithNavController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -43,6 +63,7 @@ import com.music.app.core.model.shuffle.OpenShuffleMode
 import com.music.app.data.model.ContentType
 import com.music.app.data.model.network.NetworkFeature
 import com.music.app.extensions.currentFragment
+import com.music.app.extensions.dp
 import com.music.app.extensions.navigation.detailArgs
 import com.music.app.extensions.navigation.isValidCategory
 import com.music.app.extensions.showToast
@@ -52,11 +73,16 @@ import com.music.app.playback.Playback
 import com.music.app.playback.library.MediaIDs
 import com.music.app.playback.library.SearchQueryProvider
 import com.music.app.ui.IScrollHelper
+import com.music.app.ui.component.base.AbsRecyclerViewFragment
 import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.screen.library.search.SearchFragment
+import com.music.app.ui.screen.profile.FloatingTopBarActionsPill
+import com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
+import com.music.app.ui.screen.profile.ProfileStore
 import com.music.app.ui.screen.update.UpdateDialog
 import com.music.app.ui.screen.update.UpdateSearchResult
 import com.music.app.ui.screen.update.UpdateViewModel
+import com.music.app.ui.theme.MusicTheme
 import com.music.app.util.Preferences
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -69,17 +95,32 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
     private val updateViewModel: UpdateViewModel by viewModel()
     private val mediaEventBus: MediaEventBus by inject()
 
+    private var isTopLevelTab by mutableStateOf(false)
+    private var showLibraryMenuInPill by mutableStateOf(false)
+    private var isActionModeActive by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = null
 
         updateTabs()
+        setupTopActionsPill()
         setupNavigationController()
 
         val shortcutManager = getSystemService<ShortcutManager>()
         shortcutManager?.removeDynamicShortcuts(OLD_SHORTCUT_IDS)
 
         prepareUpdateViewModel()
+    }
+
+    override fun onActionModeStarted(mode: ActionMode?) {
+        super.onActionModeStarted(mode)
+        isActionModeActive = true
+    }
+
+    override fun onActionModeFinished(mode: ActionMode?) {
+        super.onActionModeFinished(mode)
+        isActionModeActive = false
     }
 
     override fun onConnected(controller: MediaController) {
@@ -133,6 +174,82 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
             .show()
     }
 
+    private fun setupTopActionsPill() {
+        val pillHost = findViewById<FrameLayout>(R.id.top_actions_pill_host) ?: return
+        pillHost.removeAllViews()
+
+        val menuAnchorView = View(this).apply {
+            visibility = View.INVISIBLE
+            isClickable = false
+            isFocusable = false
+        }
+        pillHost.addView(menuAnchorView, FrameLayout.LayoutParams(1, 1))
+
+        var menuAnchorRect: Rect? = null
+        val topBarOffset = resolveTopBarOffsetDp()
+        val appContext = applicationContext
+
+        val composeView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                MusicTheme {
+                    val profile by ProfileStore.observe(appContext).collectAsStateWithLifecycle()
+                    FloatingTopBarActionsPill(
+                        visible = isTopLevelTab && !isActionModeActive,
+                        showLibraryMenu = showLibraryMenuInPill,
+                        profile = profile,
+                        topBarOffset = topBarOffset,
+                        onSearchClick = {
+                            val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
+                            if (navController.currentDestination?.id != R.id.nav_search) {
+                                runCatching { navController.navigate(R.id.nav_search) }
+                            }
+                        },
+                        onMenuClick = {
+                            val libraryFragment =
+                                currentFragment(R.id.fragment_container) as? AbsRecyclerViewFragment<*, *>
+                            if (libraryFragment != null) {
+                                val rect = menuAnchorRect
+                                if (rect != null) {
+                                    menuAnchorView.translationX = rect.center.x
+                                    menuAnchorView.translationY = rect.bottom
+                                } else {
+                                    menuAnchorView.translationX = 0f
+                                    menuAnchorView.translationY = pillHost.height.toFloat()
+                                }
+                                libraryFragment.showLibraryOptionsMenu(menuAnchorView)
+                            }
+                        },
+                        onMenuBoundsChanged = { rect ->
+                            menuAnchorRect = rect
+                        },
+                        onProfileClick = {
+                            ProfileBottomSheetDialogFragment.show(supportFragmentManager)
+                        }
+                    )
+                }
+            }
+        }
+        pillHost.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun resolveTopBarOffsetDp(): Dp {
+        val typedValue = TypedValue()
+        val actionBarPx = if (theme.resolveAttribute(android.R.attr.actionBarSize, typedValue, true)) {
+            TypedValue.complexToDimensionPixelSize(typedValue.data, resources.displayMetrics)
+        } else {
+            64.dp(resources)
+        }
+        val actionBarDp = actionBarPx / resources.displayMetrics.density
+        return ((actionBarDp - 44f) / 2f).coerceAtLeast(4f).dp
+    }
+
     private fun setupNavigationController() {
         val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
         val navInflater = navController.navInflater
@@ -160,7 +277,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
         }
 
         navController.graph = navGraph
-        navigationView.setupWithNavController(navController)
+        setupDirectionalTabNavigation(navController)
         // Scroll Fragment to top
         navigationView.setOnItemReselectedListener {
             currentFragment(R.id.fragment_container).apply {
@@ -177,6 +294,11 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
             if (destination.navigatorName == "dialog") {
                 return@addOnDestinationChangedListener
             }
+            navigationView.menu.forEach { menuItem ->
+                if (destination.hierarchy.any { it.id == menuItem.itemId }) {
+                    menuItem.isChecked = true
+                }
+            }
             when (destination.id) {
                 R.id.nav_home,
                 R.id.nav_songs,
@@ -186,6 +308,8 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                 R.id.nav_playlists,
                 R.id.nav_genres,
                 R.id.nav_years -> {
+                    isTopLevelTab = true
+                    showLibraryMenuInPill = destination.id != R.id.nav_home
                     // Save the last tab
                     if (Preferences.isRememberLastPage) {
                         saveTab(destination.id)
@@ -198,12 +322,61 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                 R.id.nav_lyrics_editor,
                 R.id.nav_play_info,
                 R.id.nav_about -> {
+                    isTopLevelTab = false
                     setBottomNavVisibility(visible = false, hideBottomSheet = true)
                 }
 
-                else -> setBottomNavVisibility(visible = false, animate = true) // Hide Bottom Navigation Bar
+                else -> {
+                    isTopLevelTab = false
+                    setBottomNavVisibility(visible = false, animate = true) // Hide Bottom Navigation Bar
+                }
             }
         }
+    }
+
+    private fun setupDirectionalTabNavigation(navController: NavController) {
+        navigationView.setOnItemSelectedListener { item ->
+            val currentId = navController.currentDestination?.id
+            if (currentId == item.itemId) return@setOnItemSelectedListener true
+
+            val currentIndex = menuIndexOf(currentId)
+            val targetIndex = menuIndexOf(item.itemId)
+            val startId = navController.graph.findStartDestination().id
+            val startIndex = menuIndexOf(startId)
+
+            val forward = currentIndex == -1 || targetIndex >= currentIndex
+            val popToLeft = startIndex == -1 || startIndex <= targetIndex
+
+            val navOptions = NavOptions.Builder()
+                .setLaunchSingleTop(true)
+                .setRestoreState(true)
+                .setPopUpTo(startId, inclusive = false, saveState = true)
+                .setEnterAnim(
+                    if (forward) R.anim.shift_tab_enter_forward else R.anim.shift_tab_enter_backward
+                )
+                .setExitAnim(
+                    if (forward) R.anim.shift_tab_exit_forward else R.anim.shift_tab_exit_backward
+                )
+                .setPopEnterAnim(
+                    if (popToLeft) R.anim.shift_tab_enter_backward else R.anim.shift_tab_enter_forward
+                )
+                .setPopExitAnim(
+                    if (popToLeft) R.anim.shift_tab_exit_backward else R.anim.shift_tab_exit_forward
+                )
+                .build()
+
+            runCatching { navController.navigate(item.itemId, null, navOptions) }
+            navController.currentDestination?.hierarchy?.any { it.id == item.itemId } == true
+        }
+    }
+
+    private fun menuIndexOf(itemId: Int?): Int {
+        if (itemId == null) return -1
+        val menu = navigationView.menu
+        for (i in 0 until menu.size) {
+            if (menu[i].itemId == itemId) return i
+        }
+        return -1
     }
 
     private fun saveTab(id: Int) {

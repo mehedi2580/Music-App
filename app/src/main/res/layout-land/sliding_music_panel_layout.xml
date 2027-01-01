@@ -30,6 +30,14 @@
     </LinearLayout>
 
     <FrameLayout
+        android:id="@+id/top_actions_pill_host"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:clipChildren="false"
+        android:clipToPadding="false" />
+
+    <FrameLayout
         android:id="@+id/sheet_view"
         style="@style/BottomSheetStyle"
         android:layout_width="match_parent"

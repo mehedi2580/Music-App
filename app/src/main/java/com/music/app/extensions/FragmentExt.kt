@@ -34,7 +34,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.NavHostFragment
-import androidx.transition.Fade
 import com.google.android.material.transition.MaterialSharedAxis
 import com.music.app.R
 import com.music.app.extensions.resources.createMusicBalloon
@@ -159,8 +158,9 @@ fun Fragment.materialSharedAxis(
     }
 }
 
-fun Fragment.topLevelTransition(view: View = requireView()) {
-    Fade().let { enterTransition = it; reenterTransition = it }
-    postponeEnterTransition()
-    view.doOnPreDraw { startPostponedEnterTransition() }
+fun Fragment.topLevelTransition(@Suppress("UNUSED_PARAMETER") view: View = requireView()) {
+    enterTransition = null
+    exitTransition = null
+    reenterTransition = null
+    returnTransition = null
 }
