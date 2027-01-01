@@ -260,7 +260,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
                             onPlayFiltered = {
                                 val songs = getInlineSearchPlayableSongs()
                                 if (songs.isNotEmpty()) {
-                                    playerViewModel.openQueue(songs, 0, OpenShuffleMode.Off)
+                                    playerViewModel.openQueue(songs, 0, shuffleMode = OpenShuffleMode.Off)
                                 }
                             },
                             onShuffleFiltered = {
