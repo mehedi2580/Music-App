@@ -67,7 +67,7 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper, InlineSearchable 
     private val repository: Repository by inject()
 
     private var scrollToTopTrigger by mutableStateOf(false)
-    private var inlineSearchActive by mutableStateOf(false)
+    private var isInlineSearchOpen by mutableStateOf(false)
     private var inlineSearchQuery by mutableStateOf("")
     private var inlineSearchResults by mutableStateOf<List<Any>>(emptyList())
     private var isInlineSearching by mutableStateOf(false)
@@ -81,9 +81,9 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper, InlineSearchable 
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 MusicTheme {
-                    LaunchedEffect(inlineSearchActive, inlineSearchQuery) {
+                    LaunchedEffect(isInlineSearchOpen, inlineSearchQuery) {
                         val trimmed = inlineSearchQuery.trim()
-                        if (!inlineSearchActive || trimmed.isEmpty()) {
+                        if (!isInlineSearchOpen || trimmed.isEmpty()) {
                             inlineSearchResults = emptyList()
                             isInlineSearching = false
                         } else {
@@ -155,7 +155,7 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper, InlineSearchable 
                         },
                         scrollToTopTrigger = scrollToTopTrigger,
                         onScrollToTopDone = { scrollToTopTrigger = false },
-                        inlineSearchActive = inlineSearchActive,
+                        inlineSearchActive = isInlineSearchOpen,
                         inlineSearchQuery = inlineSearchQuery,
                         inlineSearchResults = inlineSearchResults,
                         isInlineSearching = isInlineSearching,
@@ -208,12 +208,12 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper, InlineSearchable 
     override fun onResume() {
         super.onResume()
         requestView { checkForMargins(it) }
-        (activity as? MainActivity)?.onInlineSearchStateChanged(inlineSearchActive)
+        (activity as? MainActivity)?.onInlineSearchStateChanged(isInlineSearchOpen)
     }
 
     override fun onDestroyView() {
-        if (inlineSearchActive) {
-            inlineSearchActive = false
+        if (isInlineSearchOpen) {
+            isInlineSearchOpen = false
             inlineSearchQuery = ""
             inlineSearchResults = emptyList()
             isInlineSearching = false
@@ -223,8 +223,8 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper, InlineSearchable 
     }
 
     override fun setInlineSearchActive(active: Boolean) {
-        if (inlineSearchActive == active) return
-        inlineSearchActive = active
+        if (isInlineSearchOpen == active) return
+        isInlineSearchOpen = active
         (activity as? MainActivity)?.onInlineSearchStateChanged(active)
         if (!active) {
             activity?.hideSoftKeyboard()
@@ -234,7 +234,7 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper, InlineSearchable 
         }
     }
 
-    override fun isInlineSearchActive(): Boolean = inlineSearchActive
+    override fun isInlineSearchActive(): Boolean = isInlineSearchOpen
 
     override fun scrollToTop() {
         scrollToTopTrigger = true

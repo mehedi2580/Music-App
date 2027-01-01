@@ -93,7 +93,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         get() = isShuffleVisible
 
     private var shuffleButtonHiddenBySetting = false
-    private var inlineSearchActive by mutableStateOf(false)
+    private var isInlineSearchOpen by mutableStateOf(false)
     protected var inlineSearchQuery by mutableStateOf("")
     private var inlinePlayableAvailable by mutableStateOf(false)
 
@@ -102,7 +102,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     // Dismiss soft keyboard cleanly when the user starts scrolling filtered results.
     private val inlineSearchScrollListener = object : RecyclerView.OnScrollListener() {
         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-            if (inlineSearchActive && newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+            if (isInlineSearchOpen && newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                 activity?.hideSoftKeyboard()
             }
         }
@@ -243,7 +243,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
                 setContent {
                     MusicTheme {
                         InlineSearchBar(
-                            visible = inlineSearchActive,
+                            visible = isInlineSearchOpen,
                             query = inlineSearchQuery,
                             placeholder = stringResource(R.string.search_this_list),
                             onQueryChange = { newQuery ->
@@ -293,8 +293,8 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     }
 
     override fun setInlineSearchActive(active: Boolean) {
-        if (inlineSearchActive == active) return
-        inlineSearchActive = active
+        if (isInlineSearchOpen == active) return
+        isInlineSearchOpen = active
         (activity as? MainActivity)?.onInlineSearchStateChanged(active)
         _binding?.appBarLayout?.setPinnedForInlineSearch(active)
         if (active) {
@@ -311,7 +311,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         }
     }
 
-    override fun isInlineSearchActive(): Boolean = inlineSearchActive
+    override fun isInlineSearchActive(): Boolean = isInlineSearchOpen
 
     protected open fun onInlineSearchQueryChanged(query: String) {}
 
@@ -364,7 +364,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     private fun checkIsEmpty() {
         val binding = _binding ?: return
         val isEmpty = (adapter?.itemCount ?: 0) == 0
-        val isSearchEmpty = isEmpty && inlineSearchActive && inlineSearchQuery.isNotBlank()
+        val isSearchEmpty = isEmpty && isInlineSearchOpen && inlineSearchQuery.isNotBlank()
         binding.emptyText.setText(if (isSearchEmpty) R.string.no_results else emptyMessageRes)
         binding.searchAllLibraryButton.isVisible = isSearchEmpty
         binding.empty.isVisible = isEmpty
@@ -423,7 +423,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         super.onResume()
         checkForMargins()
         applyShuffleButtonVisibility()
-        (activity as? MainActivity)?.onInlineSearchStateChanged(inlineSearchActive)
+        (activity as? MainActivity)?.onInlineSearchStateChanged(isInlineSearchOpen)
     }
 
     private fun applyShuffleButtonVisibility() {
@@ -442,8 +442,8 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     }
 
     override fun onDestroyView() {
-        if (inlineSearchActive) {
-            inlineSearchActive = false
+        if (isInlineSearchOpen) {
+            isInlineSearchOpen = false
             inlineSearchQuery = ""
             (activity as? MainActivity)?.onInlineSearchStateChanged(false)
         }
