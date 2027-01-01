@@ -24,7 +24,6 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.util.TypedValue
 import android.view.ActionMode
-import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -40,6 +39,7 @@ import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.view.forEach
 import androidx.core.view.get
+import androidx.core.view.isVisible
 import androidx.core.view.size
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
@@ -77,7 +77,9 @@ import com.music.app.ui.component.base.AbsRecyclerViewFragment
 import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.screen.library.home.HomeViewModel
 import com.music.app.ui.screen.library.search.SearchFragment
+import com.music.app.ui.screen.profile.ExpressiveLibraryMenuPopover
 import com.music.app.ui.screen.profile.FloatingTopBarActionsPill
+import com.music.app.ui.screen.profile.LibraryMenuSession
 import com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
 import com.music.app.ui.screen.profile.ProfileStore
 import com.music.app.ui.screen.update.UpdateDialog
@@ -100,6 +102,9 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
     private var isTopLevelTab by mutableStateOf(false)
     private var showLibraryMenuInPill by mutableStateOf(false)
     private var isActionModeActive by mutableStateOf(false)
+    private var activeLibraryMenu by mutableStateOf<LibraryMenuSession?>(null)
+    private var libraryMenuAnchor by mutableStateOf<Rect?>(null)
+    private var expressiveMenuHost: FrameLayout? = null
     private var previousDestinationId: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,6 +113,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
 
         updateTabs()
         setupTopActionsPill()
+        setupExpressiveMenuOverlay()
         setupNavigationController()
 
         val shortcutManager = getSystemService<ShortcutManager>()
@@ -119,6 +125,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
     override fun onActionModeStarted(mode: ActionMode?) {
         super.onActionModeStarted(mode)
         isActionModeActive = true
+        activeLibraryMenu = null
     }
 
     override fun onActionModeFinished(mode: ActionMode?) {
@@ -183,14 +190,6 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
         val pillHost = findViewById<FrameLayout>(R.id.top_actions_pill_host) ?: return
         pillHost.removeAllViews()
 
-        val menuAnchorView = View(this).apply {
-            visibility = View.INVISIBLE
-            isClickable = false
-            isFocusable = false
-        }
-        pillHost.addView(menuAnchorView, FrameLayout.LayoutParams(1, 1))
-
-        var menuAnchorRect: Rect? = null
         val topBarOffset = resolveTopBarOffsetDp()
         val appContext = applicationContext
 
@@ -205,6 +204,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                         profile = profile,
                         topBarOffset = topBarOffset,
                         onSearchClick = {
+                            activeLibraryMenu = null
                             val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
                             if (navController.currentDestination?.id != R.id.nav_search) {
                                 runCatching { navController.navigate(R.id.nav_search) }
@@ -213,22 +213,17 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                         onMenuClick = {
                             val libraryFragment =
                                 currentFragment(R.id.fragment_container) as? AbsRecyclerViewFragment<*, *>
-                            if (libraryFragment != null) {
-                                val rect = menuAnchorRect
-                                if (rect != null) {
-                                    menuAnchorView.translationX = rect.center.x
-                                    menuAnchorView.translationY = rect.bottom
-                                } else {
-                                    menuAnchorView.translationX = 0f
-                                    menuAnchorView.translationY = pillHost.height.toFloat()
-                                }
-                                libraryFragment.showLibraryOptionsMenu(menuAnchorView)
+                            val session = libraryFragment?.createLibraryMenuSession()
+                            if (session != null) {
+                                expressiveMenuHost?.isVisible = true
+                                activeLibraryMenu = session
                             }
                         },
                         onMenuBoundsChanged = { rect ->
-                            menuAnchorRect = rect
+                            libraryMenuAnchor = rect
                         },
                         onProfileClick = {
+                            activeLibraryMenu = null
                             ProfileBottomSheetDialogFragment.show(supportFragmentManager)
                         }
                     )
@@ -240,6 +235,39 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun setupExpressiveMenuOverlay() {
+        val menuHost = findViewById<FrameLayout>(R.id.expressive_menu_host) ?: return
+        expressiveMenuHost = menuHost
+        menuHost.removeAllViews()
+
+        val composeView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                MusicTheme {
+                    ExpressiveLibraryMenuPopover(
+                        session = activeLibraryMenu,
+                        anchorInWindow = libraryMenuAnchor,
+                        onDismiss = {
+                            activeLibraryMenu = null
+                        },
+                        onDismissAnimationFinished = {
+                            if (activeLibraryMenu == null) {
+                                expressiveMenuHost?.isVisible = false
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        menuHost.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
     }
@@ -299,6 +327,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
             if (destination.navigatorName == "dialog") {
                 return@addOnDestinationChangedListener
             }
+            activeLibraryMenu = null
             if (previousDestinationId == R.id.nav_settings && destination.id != R.id.nav_settings) {
                 libraryViewModel.invalidateAll()
                 homeViewModel.loadSuggestions()

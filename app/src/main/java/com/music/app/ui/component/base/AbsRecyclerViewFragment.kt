@@ -19,7 +19,6 @@ package com.music.app.ui.component.base
 
 import android.content.SharedPreferences
 import android.os.Bundle
-import android.view.Gravity
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
@@ -50,6 +49,8 @@ import com.music.app.extensions.whichFragment
 import com.music.app.ui.IScrollHelper
 import com.music.app.ui.dialogs.playlists.ImportPlaylistDialog
 import com.music.app.ui.screen.other.ShuffleModeFragment
+import com.music.app.ui.screen.profile.LibraryMenuSession
+import com.music.app.ui.screen.profile.buildLibraryMenuSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.zhanghai.android.fastscroll.FastScroller
@@ -77,7 +78,6 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         get() = isShuffleVisible
 
     private var shuffleButtonHiddenBySetting = false
-    private var optionsPopupMenu: PopupMenu? = null
 
     // Installed in onStart and removed in onStop, so returning from Settings
     // to a still-created view always restores scroll hide/show behaviour.
@@ -199,22 +199,19 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         binding.appBarLayout.title = appName
     }
 
-    fun showLibraryOptionsMenu(anchor: View) {
-        if (!isAdded || _binding == null) return
-        optionsPopupMenu?.dismiss()
-        val popup = PopupMenu(anchor.context, anchor, Gravity.END)
+    fun createLibraryMenuSession(): LibraryMenuSession? {
+        val currentContext = context ?: return null
+        val anchor = _binding?.root ?: return null
+        if (!isAdded) return null
+        val popup = PopupMenu(currentContext, anchor)
         onCreateMenu(popup.menu, popup.menuInflater)
         onPrepareMenu(popup.menu)
-        popup.setOnMenuItemClickListener { item ->
-            onMenuItemSelected(item)
-        }
-        popup.setOnDismissListener {
-            if (optionsPopupMenu === popup) {
-                optionsPopupMenu = null
+        val session = buildLibraryMenuSession(popup.menu) { item ->
+            if (isAdded && _binding != null) {
+                onMenuItemSelected(item)
             }
         }
-        optionsPopupMenu = popup
-        popup.show()
+        return session.takeUnless { it.isEmpty }
     }
 
     private fun setUpRecyclerView() {
@@ -318,8 +315,6 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     }
 
     override fun onDestroyView() {
-        optionsPopupMenu?.dismiss()
-        optionsPopupMenu = null
         _binding?.recyclerView?.layoutManager = null
         _binding?.recyclerView?.adapter = null
         _binding = null

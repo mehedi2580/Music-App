@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -140,7 +140,7 @@ fun FloatingTopBarActionsPill(
                                     .size(36.dp)
                                     .clip(CircleShape)
                                     .onGloballyPositioned { coords ->
-                                        onMenuBoundsChanged(coords.boundsInRoot())
+                                        onMenuBoundsChanged(coords.boundsInWindow())
                                     }
                                     .clickable(role = Role.Button, onClick = onMenuClick)
                             ) {
