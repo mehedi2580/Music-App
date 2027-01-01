@@ -32,6 +32,8 @@ import com.music.app.R
 import com.music.app.core.model.GridViewType
 import com.music.app.core.sort.PlaylistSortMode
 import com.music.app.data.local.room.PlaylistWithSongs
+import com.music.app.data.mapper.toSongs
+import com.music.app.data.model.Song
 import com.music.app.extensions.navigation.playlistDetailArgs
 import com.music.app.ui.IPlaylistCallback
 import com.music.app.ui.adapters.PlaylistAdapter
@@ -162,13 +164,36 @@ class PlaylistListFragment : AbsRecyclerViewCustomGridSizeFragment<PlaylistAdapt
         view.scaleY = 1f
     }
 
+    override val showInlinePlayShuffle: Boolean = true
+    private var allPlaylists: List<PlaylistWithSongs> = emptyList()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         recyclerView.addOnScrollListener(playlistsScrollListener)
         recyclerView.addOnChildAttachStateChangeListener(playlistsChildAttachListener)
         libraryViewModel.getPlaylists().observe(viewLifecycleOwner) { playlists ->
-            adapter?.dataSet = playlists
+            allPlaylists = playlists
+            applyInlineFilter()
         }
+    }
+
+    override fun onInlineSearchQueryChanged(query: String) {
+        applyInlineFilter()
+    }
+
+    override fun getInlineSearchPlayableSongs(): List<Song> =
+        adapter?.dataSet.orEmpty().flatMap { it.songs.toSongs() }
+
+    private fun applyInlineFilter() {
+        val needle = inlineSearchQuery.trim()
+        adapter?.dataSet = if (needle.isEmpty()) {
+            allPlaylists
+        } else {
+            allPlaylists.filter { playlist ->
+                playlist.playlistEntity.playlistName.contains(needle, ignoreCase = true)
+            }
+        }
+        refreshInlinePlayableState()
     }
 
     override fun onDestroyView() {

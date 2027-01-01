@@ -21,10 +21,12 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -74,8 +76,10 @@ import com.music.app.core.model.LibraryMargin
 import com.music.app.core.model.PaletteColor
 import com.music.app.core.model.player.PlayerColorScheme
 import com.music.app.core.palette.PaletteProcessor
+import com.music.app.data.local.room.PlaylistWithSongs
 import com.music.app.data.model.Album
 import com.music.app.data.model.ContentType
+import com.music.app.data.model.Genre
 import com.music.app.data.model.Song
 import com.music.app.data.model.Suggestion
 import com.music.app.extensions.isNightMode
@@ -88,6 +92,7 @@ import com.music.app.ui.component.compose.rememberTopAppBarScrollBehavior
 import com.music.app.ui.component.views.TopAppBarLayout
 import com.music.app.ui.screen.library.LibraryViewModel
 import com.music.app.ui.screen.player.PlayerViewModel
+import com.music.app.ui.screen.profile.InlineSearchBar
 import com.music.app.util.APPBAR_MODE
 import com.music.app.util.AppBarMode
 import com.music.app.util.NOW_PLAYING_SCREEN
@@ -123,6 +128,17 @@ fun HomeScreen(
     onOpenSuggestion: (Suggestion) -> Unit,
     scrollToTopTrigger: Boolean = false,
     onScrollToTopDone: () -> Unit = {},
+    inlineSearchActive: Boolean = false,
+    inlineSearchQuery: String = "",
+    inlineSearchResults: List<Any> = emptyList(),
+    isInlineSearching: Boolean = false,
+    onInlineSearchQueryChange: (String) -> Unit = {},
+    onInlineSearchClose: () -> Unit = {},
+    onPlayFilteredSongs: (List<Song>) -> Unit = {},
+    onShuffleFilteredSongs: (List<Song>) -> Unit = {},
+    onOpenPlaylist: (PlaylistWithSongs) -> Unit = {},
+    onOpenGenre: (Genre) -> Unit = {},
+    onOpenFullSearch: (String) -> Unit = {},
     homeViewModel: HomeViewModel = koinActivityViewModel(),
     libraryViewModel: LibraryViewModel = koinActivityViewModel(),
     playerViewModel: PlayerViewModel = koinActivityViewModel()
@@ -1087,6 +1103,15 @@ fun HomeScreen(
     }
 
     val scrollingBehavior = rememberTopAppBarScrollBehavior(headerMode)
+    val matchedSongs = remember(inlineSearchResults) {
+        inlineSearchResults.filterIsInstance<Song>()
+    }
+
+    LaunchedEffect(inlineSearchActive) {
+        if (inlineSearchActive) {
+            scrollingBehavior.state.heightOffset = 0f
+        }
+    }
 
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger) {
@@ -1124,67 +1149,102 @@ fun HomeScreen(
             .only(WindowInsetsSides.Vertical + WindowInsetsSides.Right),
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(scrollingBehavior.nestedScrollConnection)
+            .then(
+                if (inlineSearchActive) Modifier
+                else Modifier.nestedScroll(scrollingBehavior.nestedScrollConnection)
+            )
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            when(val currentState = uiState) {
-                is HomeUiState.Loading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                }
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            InlineSearchBar(
+                visible = inlineSearchActive,
+                query = inlineSearchQuery,
+                placeholder = stringResource(R.string.search_hint),
+                onQueryChange = onInlineSearchQueryChange,
+                onClose = onInlineSearchClose,
+                showPlayShuffle = true,
+                canPlayFiltered = matchedSongs.isNotEmpty(),
+                onPlayFiltered = { onPlayFilteredSongs(matchedSongs) },
+                onShuffleFiltered = { onShuffleFilteredSongs(matchedSongs) }
+            )
 
-                is HomeUiState.Empty -> {
-                    EmptyView(
-                        icon = painterResource(R.drawable.ic_library_music_24dp),
-                        title = stringResource(R.string.home_empty_title),
-                        subtitle = stringResource(R.string.home_empty_subtitle),
-                        modifier = Modifier.align(Alignment.Center)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (inlineSearchActive && inlineSearchQuery.isNotBlank()) {
+                    HomeInlineSearchResults(
+                        query = inlineSearchQuery,
+                        results = inlineSearchResults,
+                        isSearching = isInlineSearching,
+                        currentSongId = if (hasCurrentSong) currentSong.id else Long.MIN_VALUE,
+                        currentSongData = if (hasCurrentSong) currentSong.data else "",
+                        songTitleColor = songTitleColor,
+                        bottomContentPadding = bottomContentPadding,
+                        onSongClick = onSongItemClick,
+                        onAlbumClick = onItemClick,
+                        onArtistClick = onItemClick,
+                        onPlaylistClick = onOpenPlaylist,
+                        onGenreClick = onOpenGenre,
+                        onOpenFullSearch = onOpenFullSearch
                     )
-                }
-
-                is HomeUiState.Success -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = bottomContentPadding)
-                    ) {
-                        item(key = "home_top_actions", contentType = "top_actions") {
-                            HomeTopActions(onActionClick = onActionClick)
+                } else {
+                    when (val currentState = uiState) {
+                        is HomeUiState.Loading -> {
+                            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                         }
-                        items(
-                            items = currentState.suggestions,
-                            key = { it.type },
-                            contentType = { it.type }
-                        ) { suggestion ->
-                            SuggestionSection(
-                                suggestion = suggestion,
-                                currentSongId = if (hasCurrentSong) {
-                                    currentSong.id
-                                } else {
-                                    Long.MIN_VALUE
-                                },
-                                currentSongData = if (hasCurrentSong) {
-                                    currentSong.data
-                                } else {
-                                    ""
-                                },
-                                // An unindexed song has albumId
-                                // -1; never let it match an
-                                // album row.
-                                currentAlbumId = if (hasCurrentSong &&
-                                    currentSong.albumId != -1L
-                                ) {
-                                    currentSong.albumId
-                                } else {
-                                    Long.MIN_VALUE
-                                },
-                                songTitleColor = songTitleColor,
-                                albumTitleColor = albumTitleColor,
-                                onSongItemClick = onSongItemClick,
-                                onItemClick = onItemClick,
-                                onPlayAlbumClick = onPlayAlbumClick,
-                                onShuffleClick = onShuffleClick,
-                                onOpenClick = { onOpenSuggestion(suggestion) }
+
+                        is HomeUiState.Empty -> {
+                            EmptyView(
+                                icon = painterResource(R.drawable.ic_library_music_24dp),
+                                title = stringResource(R.string.home_empty_title),
+                                subtitle = stringResource(R.string.home_empty_subtitle),
+                                modifier = Modifier.align(Alignment.Center)
                             )
+                        }
+
+                        is HomeUiState.Success -> {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = bottomContentPadding)
+                            ) {
+                                item(key = "home_top_actions", contentType = "top_actions") {
+                                    HomeTopActions(onActionClick = onActionClick)
+                                }
+                                items(
+                                    items = currentState.suggestions,
+                                    key = { it.type },
+                                    contentType = { it.type }
+                                ) { suggestion ->
+                                    SuggestionSection(
+                                        suggestion = suggestion,
+                                        currentSongId = if (hasCurrentSong) {
+                                            currentSong.id
+                                        } else {
+                                            Long.MIN_VALUE
+                                        },
+                                        currentSongData = if (hasCurrentSong) {
+                                            currentSong.data
+                                        } else {
+                                            ""
+                                        },
+                                        // An unindexed song has albumId
+                                        // -1; never let it match an
+                                        // album row.
+                                        currentAlbumId = if (hasCurrentSong &&
+                                            currentSong.albumId != -1L
+                                        ) {
+                                            currentSong.albumId
+                                        } else {
+                                            Long.MIN_VALUE
+                                        },
+                                        songTitleColor = songTitleColor,
+                                        albumTitleColor = albumTitleColor,
+                                        onSongItemClick = onSongItemClick,
+                                        onItemClick = onItemClick,
+                                        onPlayAlbumClick = onPlayAlbumClick,
+                                        onShuffleClick = onShuffleClick,
+                                        onOpenClick = { onOpenSuggestion(suggestion) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

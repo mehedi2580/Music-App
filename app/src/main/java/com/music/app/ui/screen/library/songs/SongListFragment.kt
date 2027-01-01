@@ -153,14 +153,39 @@ class SongListFragment : AbsRecyclerViewCustomGridSizeFragment<SongAdapter, Grid
         view.scaleY = 1f
     }
 
+    override val showInlinePlayShuffle: Boolean = true
+    private var allSongs: List<Song> = emptyList()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         recyclerView.addOnScrollListener(songsScrollListener)
         recyclerView.addOnChildAttachStateChangeListener(songsChildAttachListener)
 
         libraryViewModel.getSongs().observe(viewLifecycleOwner) { songs ->
-            adapter?.dataSet = songs
+            allSongs = songs
+            applyInlineFilter()
         }
+    }
+
+    override fun onInlineSearchQueryChanged(query: String) {
+        applyInlineFilter()
+    }
+
+    override fun getInlineSearchPlayableSongs(): List<Song> = adapter?.dataSet.orEmpty()
+
+    private fun applyInlineFilter() {
+        val needle = inlineSearchQuery.trim()
+        adapter?.dataSet = if (needle.isEmpty()) {
+            allSongs
+        } else {
+            allSongs.filter { song ->
+                song.title.contains(needle, ignoreCase = true) ||
+                    song.artistName.contains(needle, ignoreCase = true) ||
+                    song.albumName.contains(needle, ignoreCase = true) ||
+                    song.fileName.contains(needle, ignoreCase = true)
+            }
+        }
+        refreshInlinePlayableState()
     }
 
     override fun onDestroyView() {

@@ -24,6 +24,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import com.music.app.MainActivity
 import com.music.app.R
 import com.music.app.core.model.shuffle.OpenShuffleMode
 import com.music.app.core.sort.SongSortMode
@@ -38,23 +40,37 @@ import com.music.app.data.model.Album
 import com.music.app.data.model.Artist
 import com.music.app.data.model.ContentType
 import com.music.app.data.model.Song
+import com.music.app.data.model.search.SearchQuery
+import com.music.app.data.repository.Repository
+import com.music.app.extensions.hideSoftKeyboard
 import com.music.app.extensions.navigation.albumDetailArgs
 import com.music.app.extensions.navigation.artistDetailArgs
 import com.music.app.extensions.navigation.detailArgs
+import com.music.app.extensions.navigation.genreDetailArgs
 import com.music.app.extensions.navigation.playlistDetailArgs
+import com.music.app.extensions.navigation.searchArgs
 import com.music.app.extensions.requestView
 import com.music.app.extensions.topLevelTransition
 import com.music.app.ui.IScrollHelper
 import com.music.app.ui.component.base.AbsMainActivityFragment
+import com.music.app.ui.screen.profile.InlineSearchable
 import com.music.app.ui.theme.MusicTheme
 import com.music.app.util.Preferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.inject
 
-class HomeFragment : AbsMainActivityFragment(), IScrollHelper {
+class HomeFragment : AbsMainActivityFragment(), IScrollHelper, InlineSearchable {
+
+    private val repository: Repository by inject()
 
     private var scrollToTopTrigger by mutableStateOf(false)
+    private var inlineSearchActive by mutableStateOf(false)
+    private var inlineSearchQuery by mutableStateOf("")
+    private var inlineSearchResults by mutableStateOf<List<Any>>(emptyList())
+    private var isInlineSearching by mutableStateOf(false)
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -65,6 +81,22 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 MusicTheme {
+                    LaunchedEffect(inlineSearchActive, inlineSearchQuery) {
+                        val trimmed = inlineSearchQuery.trim()
+                        if (!inlineSearchActive || trimmed.isEmpty()) {
+                            inlineSearchResults = emptyList()
+                            isInlineSearching = false
+                        } else {
+                            isInlineSearching = true
+                            delay(160)
+                            val results = withContext(Dispatchers.IO) {
+                                repository.search(SearchQuery(searched = trimmed), null)
+                            }
+                            inlineSearchResults = results
+                            isInlineSearching = false
+                        }
+                    }
+
                     HomeScreen(
                         onActionClick = { type ->
                             findNavController().navigate(R.id.nav_detail_list, detailArgs(type))
@@ -123,6 +155,44 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper {
                         },
                         scrollToTopTrigger = scrollToTopTrigger,
                         onScrollToTopDone = { scrollToTopTrigger = false },
+                        inlineSearchActive = inlineSearchActive,
+                        inlineSearchQuery = inlineSearchQuery,
+                        inlineSearchResults = inlineSearchResults,
+                        isInlineSearching = isInlineSearching,
+                        onInlineSearchQueryChange = { newQuery ->
+                            inlineSearchQuery = newQuery
+                        },
+                        onInlineSearchClose = {
+                            setInlineSearchActive(false)
+                        },
+                        onPlayFilteredSongs = { songs ->
+                            if (songs.isNotEmpty()) {
+                                playerViewModel.openQueue(songs, 0, shuffleMode = OpenShuffleMode.Off)
+                            }
+                        },
+                        onShuffleFilteredSongs = { songs ->
+                            if (songs.isNotEmpty()) {
+                                playerViewModel.openAndShuffleQueue(songs)
+                            }
+                        },
+                        onOpenPlaylist = { playlist ->
+                            findNavController().navigate(
+                                R.id.nav_playlist_detail,
+                                playlistDetailArgs(playlist.playlistEntity.playListId)
+                            )
+                        },
+                        onOpenGenre = { genre ->
+                            findNavController().navigate(
+                                R.id.nav_genre_detail,
+                                genreDetailArgs(genre)
+                            )
+                        },
+                        onOpenFullSearch = { query ->
+                            setInlineSearchActive(false)
+                            runCatching {
+                                findNavController().navigate(R.id.nav_search, searchArgs(query = query))
+                            }
+                        }
                     )
                 }
             }
@@ -138,7 +208,33 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper {
     override fun onResume() {
         super.onResume()
         requestView { checkForMargins(it) }
+        (activity as? MainActivity)?.onInlineSearchStateChanged(inlineSearchActive)
     }
+
+    override fun onDestroyView() {
+        if (inlineSearchActive) {
+            inlineSearchActive = false
+            inlineSearchQuery = ""
+            inlineSearchResults = emptyList()
+            isInlineSearching = false
+            (activity as? MainActivity)?.onInlineSearchStateChanged(false)
+        }
+        super.onDestroyView()
+    }
+
+    override fun setInlineSearchActive(active: Boolean) {
+        if (inlineSearchActive == active) return
+        inlineSearchActive = active
+        (activity as? MainActivity)?.onInlineSearchStateChanged(active)
+        if (!active) {
+            activity?.hideSoftKeyboard()
+            inlineSearchQuery = ""
+            inlineSearchResults = emptyList()
+            isInlineSearching = false
+        }
+    }
+
+    override fun isInlineSearchActive(): Boolean = inlineSearchActive
 
     override fun scrollToTop() {
         scrollToTopTrigger = true

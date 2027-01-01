@@ -43,10 +43,28 @@ class GenresListFragment : AbsRecyclerViewCustomGridSizeFragment<GenreAdapter, G
     override val isShuffleVisible: Boolean = false
     override val emptyMessageRes: Int = R.string.no_genres_label
 
+    private var allGenres: List<Genre> = emptyList()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         libraryViewModel.getGenres().observe(viewLifecycleOwner) { genres ->
-            adapter?.dataSet = genres
+            allGenres = genres
+            applyInlineFilter()
+        }
+    }
+
+    override fun onInlineSearchQueryChanged(query: String) {
+        applyInlineFilter()
+    }
+
+    private fun applyInlineFilter() {
+        val needle = inlineSearchQuery.trim()
+        adapter?.dataSet = if (needle.isEmpty()) {
+            allGenres
+        } else {
+            allGenres.filter { genre ->
+                genre.name.contains(needle, ignoreCase = true)
+            }
         }
     }
 

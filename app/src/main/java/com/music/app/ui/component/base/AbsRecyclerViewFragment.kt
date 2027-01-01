@@ -27,6 +27,12 @@ import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -35,13 +41,19 @@ import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.music.app.MainActivity
 import com.music.app.R
 import com.music.app.core.model.MediaEvent
+import com.music.app.core.model.shuffle.OpenShuffleMode
+import com.music.app.data.model.Song
 import com.music.app.databinding.FragmentMainRecyclerBinding
 import com.music.app.extensions.createMusicBalloon
 import com.music.app.extensions.dp
+import com.music.app.extensions.hideSoftKeyboard
 import com.music.app.extensions.launchAndRepeatWithViewLifecycle
+import com.music.app.extensions.navigation.searchArgs
 import com.music.app.extensions.resources.createFastScroller
 import com.music.app.extensions.setSupportActionBar
 import com.music.app.extensions.topLevelTransition
@@ -49,15 +61,18 @@ import com.music.app.extensions.whichFragment
 import com.music.app.ui.IScrollHelper
 import com.music.app.ui.dialogs.playlists.ImportPlaylistDialog
 import com.music.app.ui.screen.other.ShuffleModeFragment
+import com.music.app.ui.screen.profile.InlineSearchBar
+import com.music.app.ui.screen.profile.InlineSearchable
 import com.music.app.ui.screen.profile.LibraryMenuSession
 import com.music.app.ui.screen.profile.buildLibraryMenuSession
+import com.music.app.ui.theme.MusicTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.zhanghai.android.fastscroll.FastScroller
 import org.koin.android.ext.android.inject
 
 abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : RecyclerView.LayoutManager> :
-    AbsMainActivityFragment(R.layout.fragment_main_recycler), IScrollHelper {
+    AbsMainActivityFragment(R.layout.fragment_main_recycler), IScrollHelper, InlineSearchable {
 
     private var _binding: FragmentMainRecyclerBinding? = null
     private val binding get() = _binding!!
@@ -78,6 +93,20 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         get() = isShuffleVisible
 
     private var shuffleButtonHiddenBySetting = false
+    private var inlineSearchActive by mutableStateOf(false)
+    protected var inlineSearchQuery by mutableStateOf("")
+    private var inlinePlayableAvailable by mutableStateOf(false)
+
+    protected open val showInlinePlayShuffle: Boolean = false
+
+    // Dismiss soft keyboard cleanly when the user starts scrolling filtered results.
+    private val inlineSearchScrollListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            if (inlineSearchActive && newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                activity?.hideSoftKeyboard()
+            }
+        }
+    }
 
     // Installed in onStart and removed in onStop, so returning from Settings
     // to a still-created view always restores scroll hide/show behaviour.
@@ -108,6 +137,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         checkForMargins()
         setUpRecyclerView()
         setupToolbar()
+        setupInlineSearchBar()
 
         // Add listeners when shuffle is visible
         if (isShuffleVisible) {
@@ -144,6 +174,10 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
 
     override fun onStart() {
         super.onStart()
+        _binding?.recyclerView?.apply {
+            removeOnScrollListener(inlineSearchScrollListener)
+            addOnScrollListener(inlineSearchScrollListener)
+        }
         if (isShuffleVisible) {
             _binding?.recyclerView?.apply {
                 removeOnScrollListener(shuffleScrollListener)
@@ -167,6 +201,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     }
 
     override fun onStop() {
+        _binding?.recyclerView?.removeOnScrollListener(inlineSearchScrollListener)
         _binding?.recyclerView?.removeOnScrollListener(shuffleScrollListener)
         super.onStop()
     }
@@ -197,6 +232,93 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         )
         val appName = resources.getString(titleRes)
         binding.appBarLayout.title = appName
+    }
+
+    private fun setupInlineSearchBar() {
+        val appBarLayout = binding.appBarLayout
+        if (appBarLayout.findViewWithTag<View>(INLINE_SEARCH_BAR_TAG) == null) {
+            val searchBarView = ComposeView(requireContext()).apply {
+                tag = INLINE_SEARCH_BAR_TAG
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent {
+                    MusicTheme {
+                        InlineSearchBar(
+                            visible = inlineSearchActive,
+                            query = inlineSearchQuery,
+                            placeholder = stringResource(R.string.search_this_list),
+                            onQueryChange = { newQuery ->
+                                inlineSearchQuery = newQuery
+                                onInlineSearchQueryChanged(newQuery)
+                                refreshInlinePlayableState()
+                                checkIsEmpty()
+                            },
+                            onClose = {
+                                setInlineSearchActive(false)
+                            },
+                            showPlayShuffle = showInlinePlayShuffle,
+                            canPlayFiltered = inlinePlayableAvailable,
+                            onPlayFiltered = {
+                                val songs = getInlineSearchPlayableSongs()
+                                if (songs.isNotEmpty()) {
+                                    playerViewModel.openQueue(songs, 0, OpenShuffleMode.Off)
+                                }
+                            },
+                            onShuffleFiltered = {
+                                val songs = getInlineSearchPlayableSongs()
+                                if (songs.isNotEmpty()) {
+                                    playerViewModel.openAndShuffleQueue(songs)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+            appBarLayout.addView(
+                searchBarView,
+                AppBarLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    scrollFlags = 0
+                }
+            )
+        }
+        binding.searchAllLibraryButton.setOnClickListener {
+            val currentQuery = inlineSearchQuery.trim()
+            setInlineSearchActive(false)
+            runCatching {
+                findNavController().navigate(R.id.nav_search, searchArgs(query = currentQuery))
+            }
+        }
+    }
+
+    override fun setInlineSearchActive(active: Boolean) {
+        if (inlineSearchActive == active) return
+        inlineSearchActive = active
+        (activity as? MainActivity)?.onInlineSearchStateChanged(active)
+        _binding?.appBarLayout?.setPinnedForInlineSearch(active)
+        if (active) {
+            _binding?.appBarLayout?.setExpanded(true, true)
+            refreshInlinePlayableState()
+        } else {
+            activity?.hideSoftKeyboard()
+            if (inlineSearchQuery.isNotEmpty()) {
+                inlineSearchQuery = ""
+                onInlineSearchQueryChanged("")
+            }
+            refreshInlinePlayableState()
+            checkIsEmpty()
+        }
+    }
+
+    override fun isInlineSearchActive(): Boolean = inlineSearchActive
+
+    protected open fun onInlineSearchQueryChanged(query: String) {}
+
+    protected open fun getInlineSearchPlayableSongs(): List<Song> = emptyList()
+
+    protected fun refreshInlinePlayableState() {
+        inlinePlayableAvailable = showInlinePlayShuffle && getInlineSearchPlayableSongs().isNotEmpty()
     }
 
     fun createLibraryMenuSession(): LibraryMenuSession? {
@@ -240,8 +362,12 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         @StringRes get() = R.string.empty_label
 
     private fun checkIsEmpty() {
-        binding.emptyText.setText(emptyMessageRes)
-        binding.empty.isVisible = adapter!!.itemCount == 0
+        val binding = _binding ?: return
+        val isEmpty = (adapter?.itemCount ?: 0) == 0
+        val isSearchEmpty = isEmpty && inlineSearchActive && inlineSearchQuery.isNotBlank()
+        binding.emptyText.setText(if (isSearchEmpty) R.string.no_results else emptyMessageRes)
+        binding.searchAllLibraryButton.isVisible = isSearchEmpty
+        binding.empty.isVisible = isEmpty
     }
 
     private fun checkForMargins() {
@@ -297,6 +423,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         super.onResume()
         checkForMargins()
         applyShuffleButtonVisibility()
+        (activity as? MainActivity)?.onInlineSearchStateChanged(inlineSearchActive)
     }
 
     private fun applyShuffleButtonVisibility() {
@@ -315,6 +442,11 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     }
 
     override fun onDestroyView() {
+        if (inlineSearchActive) {
+            inlineSearchActive = false
+            inlineSearchQuery = ""
+            (activity as? MainActivity)?.onInlineSearchStateChanged(false)
+        }
         _binding?.recyclerView?.layoutManager = null
         _binding?.recyclerView?.adapter = null
         _binding = null
@@ -327,5 +459,9 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
     override fun onPause() {
         super.onPause()
         (adapter as? AbsMultiSelectAdapter<*, *>)?.actionMode?.finish()
+    }
+
+    companion object {
+        private const val INLINE_SEARCH_BAR_TAG = "inline_search_bar_host"
     }
 }

@@ -63,9 +63,26 @@ class TopAppBarLayout @JvmOverloads constructor(
         collapsingAppbarBinding = null
     }
 
+    private var savedSimpleScrollFlags: Int? = null
+
     fun pinWhenScrolled() {
         simpleAppbarBinding?.root?.updateLayoutParams<LayoutParams> {
             scrollFlags = SCROLL_FLAG_NO_SCROLL
+        }
+    }
+
+    fun setPinnedForInlineSearch(pinned: Boolean) {
+        val simpleToolbar = simpleAppbarBinding?.root ?: return
+        simpleToolbar.updateLayoutParams<LayoutParams> {
+            if (pinned) {
+                if (savedSimpleScrollFlags == null) {
+                    savedSimpleScrollFlags = scrollFlags
+                }
+                scrollFlags = SCROLL_FLAG_NO_SCROLL
+            } else {
+                savedSimpleScrollFlags?.let { scrollFlags = it }
+                savedSimpleScrollFlags = null
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package com.music.app.ui.screen.profile
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -9,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,7 @@ private val PillScaleSpring = spring<Float>(
 fun FloatingTopBarActionsPill(
     visible: Boolean,
     showLibraryMenu: Boolean,
+    isSearchActive: Boolean,
     profile: UserProfile,
     topBarOffset: Dp,
     onSearchClick: () -> Unit,
@@ -113,12 +116,30 @@ fun FloatingTopBarActionsPill(
                             .clip(CircleShape)
                             .clickable(role = Role.Button, onClick = onSearchClick)
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_search_24dp),
-                            contentDescription = stringResource(R.string.search_label),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        AnimatedContent(
+                            targetState = isSearchActive,
+                            transitionSpec = {
+                                (fadeIn(tween(130)) + scaleIn(
+                                    animationSpec = PillScaleSpring,
+                                    initialScale = 0.72f
+                                )) togetherWith (fadeOut(tween(90)) + scaleOut(
+                                    animationSpec = PillScaleSpring,
+                                    targetScale = 0.72f
+                                ))
+                            },
+                            label = "pill_search_icon"
+                        ) { active ->
+                            Icon(
+                                painter = painterResource(
+                                    if (active) R.drawable.ic_close_24dp else R.drawable.ic_search_24dp
+                                ),
+                                contentDescription = stringResource(
+                                    if (active) R.string.close_search else R.string.search_label
+                                ),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
 
                     AnimatedVisibility(

@@ -79,6 +79,7 @@ import com.music.app.ui.screen.library.home.HomeViewModel
 import com.music.app.ui.screen.library.search.SearchFragment
 import com.music.app.ui.screen.profile.ExpressiveLibraryMenuPopover
 import com.music.app.ui.screen.profile.FloatingTopBarActionsPill
+import com.music.app.ui.screen.profile.InlineSearchable
 import com.music.app.ui.screen.profile.LibraryMenuSession
 import com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
 import com.music.app.ui.screen.profile.ProfileStore
@@ -101,11 +102,24 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
 
     private var isTopLevelTab by mutableStateOf(false)
     private var showLibraryMenuInPill by mutableStateOf(false)
+    private var isInlineSearchActive by mutableStateOf(false)
     private var isActionModeActive by mutableStateOf(false)
     private var activeLibraryMenu by mutableStateOf<LibraryMenuSession?>(null)
     private var libraryMenuAnchor by mutableStateOf<Rect?>(null)
     private var expressiveMenuHost: FrameLayout? = null
     private var previousDestinationId: Int? = null
+
+    fun onInlineSearchStateChanged(active: Boolean) {
+        isInlineSearchActive = active
+    }
+
+    private fun closeActiveInlineSearch() {
+        val searchable = currentFragment(R.id.fragment_container) as? InlineSearchable
+        if (searchable?.isInlineSearchActive() == true) {
+            searchable.setInlineSearchActive(false)
+        }
+        isInlineSearchActive = false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -201,13 +215,21 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                     FloatingTopBarActionsPill(
                         visible = isTopLevelTab && !isActionModeActive,
                         showLibraryMenu = showLibraryMenuInPill,
+                        isSearchActive = isInlineSearchActive,
                         profile = profile,
                         topBarOffset = topBarOffset,
                         onSearchClick = {
                             activeLibraryMenu = null
-                            val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
-                            if (navController.currentDestination?.id != R.id.nav_search) {
-                                runCatching { navController.navigate(R.id.nav_search) }
+                            val searchable = currentFragment(R.id.fragment_container) as? InlineSearchable
+                            if (searchable != null) {
+                                val nextActive = !searchable.isInlineSearchActive()
+                                searchable.setInlineSearchActive(nextActive)
+                                isInlineSearchActive = nextActive
+                            } else {
+                                val navController = whichFragment<NavHostFragment>(R.id.fragment_container).navController
+                                if (navController.currentDestination?.id != R.id.nav_search) {
+                                    runCatching { navController.navigate(R.id.nav_search) }
+                                }
                             }
                         },
                         onMenuClick = {
@@ -224,6 +246,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                         },
                         onProfileClick = {
                             activeLibraryMenu = null
+                            closeActiveInlineSearch()
                             ProfileBottomSheetDialogFragment.show(supportFragmentManager)
                         }
                     )
@@ -328,6 +351,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                 return@addOnDestinationChangedListener
             }
             activeLibraryMenu = null
+            isInlineSearchActive = false
             if (previousDestinationId == R.id.nav_settings && destination.id != R.id.nav_settings) {
                 libraryViewModel.invalidateAll()
                 homeViewModel.loadSuggestions()

@@ -236,6 +236,7 @@ class FoldersListFragment : AbsRecyclerViewCustomGridSizeFragment<FileAdapter, G
 
             else -> {
                 if (Preferences.hierarchyFolderView) {
+                    setInlineSearchActive(false)
                     libraryViewModel.navigateToPath(file.filePath)
                 } else if (file is Folder) {
                     findNavController().navigate(R.id.nav_folder_detail, folderDetailArgs(file))
@@ -383,6 +384,9 @@ class FoldersListFragment : AbsRecyclerViewCustomGridSizeFragment<FileAdapter, G
         libraryViewModel.forceReload(ReloadType.Folders)
     }
 
+    override val showInlinePlayShuffle: Boolean = true
+    private var allFolderItems: List<FileSystemItem> = emptyList()
+
     private fun showFolders(fileSystem: FileSystemQuery) {
         toolbar.menu.let {
             it.findItem(R.id.action_set_as_start_directory)?.isVisible =
@@ -390,7 +394,39 @@ class FoldersListFragment : AbsRecyclerViewCustomGridSizeFragment<FileAdapter, G
             it.findItem(R.id.action_go_to_start_directory)?.isVisible =
                 !fileSystem.isFlatView
         }
-        adapter?.submitList(fileSystem.getNavigableChildren(sortMode), sortMode)
+        allFolderItems = fileSystem.getNavigableChildren(sortMode)
+        applyInlineFilter()
+    }
+
+    override fun onInlineSearchQueryChanged(query: String) {
+        applyInlineFilter()
+    }
+
+    override fun getInlineSearchPlayableSongs(): List<Song> =
+        adapter?.files.orEmpty().flatMap { item ->
+            when (item) {
+                is Song -> listOf(item)
+                is Folder -> item.songs
+                else -> emptyList()
+            }
+        }
+
+    private fun applyInlineFilter() {
+        val needle = inlineSearchQuery.trim()
+        val filtered = if (needle.isEmpty()) {
+            allFolderItems
+        } else {
+            allFolderItems.filter { item ->
+                item.fileName.contains(needle, ignoreCase = true) ||
+                    (item is Song && (
+                        item.title.contains(needle, ignoreCase = true) ||
+                            item.artistName.contains(needle, ignoreCase = true) ||
+                            item.albumName.contains(needle, ignoreCase = true)
+                        ))
+            }
+        }
+        adapter?.submitList(filtered, sortMode)
+        refreshInlinePlayableState()
     }
 
     override fun getSavedViewType(): GridViewType = GridViewType.Normal

@@ -1126,4 +1126,10 @@
     <string name="profile_listening_history">Listening history</string>
     <string name="profile_about_music">About Music</string>
     <string name="profile_photo_save_error">Could not save profile photo.</string>
+
+    <!-- Inline Search -->
+    <string name="search_this_list">Search this list</string>
+    <string name="search_all_library">Search all library</string>
+    <string name="close_search">Close search</string>
+    <string name="clear_search">Clear search</string>
 </resources>

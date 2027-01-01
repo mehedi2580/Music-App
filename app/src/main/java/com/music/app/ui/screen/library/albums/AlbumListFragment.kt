@@ -31,6 +31,7 @@ import com.music.app.R
 import com.music.app.core.model.GridViewType
 import com.music.app.core.sort.AlbumSortMode
 import com.music.app.data.model.Album
+import com.music.app.data.model.Song
 import com.music.app.extensions.navigation.albumDetailArgs
 import com.music.app.extensions.navigation.asFragmentExtras
 import com.music.app.ui.IAlbumCallback
@@ -149,13 +150,38 @@ class AlbumListFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, Gr
         view.scaleY = 1f
     }
 
+    override val showInlinePlayShuffle: Boolean = true
+    private var allAlbums: List<Album> = emptyList()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         recyclerView.addOnScrollListener(albumsScrollListener)
         recyclerView.addOnChildAttachStateChangeListener(albumsChildAttachListener)
         libraryViewModel.getAlbums().observe(viewLifecycleOwner) { albums ->
-            adapter?.dataSet = albums
+            allAlbums = albums
+            applyInlineFilter()
         }
+    }
+
+    override fun onInlineSearchQueryChanged(query: String) {
+        applyInlineFilter()
+    }
+
+    override fun getInlineSearchPlayableSongs(): List<Song> =
+        adapter?.dataSet.orEmpty().flatMap { it.sortedSongs }
+
+    private fun applyInlineFilter() {
+        val needle = inlineSearchQuery.trim()
+        adapter?.dataSet = if (needle.isEmpty()) {
+            allAlbums
+        } else {
+            allAlbums.filter { album ->
+                album.name.contains(needle, ignoreCase = true) ||
+                    album.artistName.contains(needle, ignoreCase = true) ||
+                    (album.albumArtistName?.contains(needle, ignoreCase = true) == true)
+            }
+        }
+        refreshInlinePlayableState()
     }
 
     override fun onResume() {
