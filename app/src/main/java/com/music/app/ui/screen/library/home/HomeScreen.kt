@@ -104,7 +104,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
-import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.milliseconds
 
 sealed class HomeUiState {
@@ -124,7 +123,7 @@ fun HomeScreen(
     onOpenSuggestion: (Suggestion) -> Unit,
     scrollToTopTrigger: Boolean = false,
     onScrollToTopDone: () -> Unit = {},
-    homeViewModel: HomeViewModel = koinViewModel(),
+    homeViewModel: HomeViewModel = koinActivityViewModel(),
     libraryViewModel: LibraryViewModel = koinActivityViewModel(),
     playerViewModel: PlayerViewModel = koinActivityViewModel()
 ) {
@@ -752,7 +751,7 @@ fun HomeScreen(
         }
         // Let Home settle first instead of competing with the
         // first composition / cover loads.
-        delay(150.milliseconds)
+        delay(350.milliseconds)
         val sectionTargets =
             mutableListOf<List<Pair<Song, HomeHighlightCacheKey>>>()
         for (suggestion in suggestions) {
@@ -1148,8 +1147,14 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = bottomContentPadding)
                     ) {
-                        item { HomeTopActions(onActionClick = onActionClick) }
-                        items(currentState.suggestions) { suggestion ->
+                        item(key = "home_top_actions", contentType = "top_actions") {
+                            HomeTopActions(onActionClick = onActionClick)
+                        }
+                        items(
+                            items = currentState.suggestions,
+                            key = { it.type },
+                            contentType = { it.type }
+                        ) { suggestion ->
                             SuggestionSection(
                                 suggestion = suggestion,
                                 currentSongId = if (hasCurrentSong) {

@@ -52,7 +52,7 @@ class GenresListFragment : AbsRecyclerViewCustomGridSizeFragment<GenreAdapter, G
 
     override fun onResume() {
         super.onResume()
-        libraryViewModel.forceReload(ReloadType.Genres)
+        libraryViewModel.loadIfNeeded(ReloadType.Genres)
     }
 
     override fun createLayoutManager(): GridLayoutManager {

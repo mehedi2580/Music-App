@@ -199,7 +199,7 @@ class FoldersListFragment : AbsRecyclerViewCustomGridSizeFragment<FileAdapter, G
 
     override fun onResume() {
         super.onResume()
-        libraryViewModel.forceReload(ReloadType.Folders)
+        libraryViewModel.loadIfNeeded(ReloadType.Folders)
     }
 
     override fun createLayoutManager(): GridLayoutManager {

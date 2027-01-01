@@ -160,7 +160,7 @@ class ArtistListFragment : AbsRecyclerViewCustomGridSizeFragment<ArtistAdapter, 
 
     override fun onResume() {
         super.onResume()
-        libraryViewModel.forceReload(ReloadType.Artists)
+        libraryViewModel.loadIfNeeded(ReloadType.Artists)
     }
 
     override fun createLayoutManager(): GridLayoutManager {

@@ -52,7 +52,9 @@ class HomeViewModel(
     }
 
     fun loadSuggestions() = viewModelScope.launch {
-        _uiState.value = HomeUiState.Loading
+        if (_uiState.value !is HomeUiState.Success) {
+            _uiState.value = HomeUiState.Loading
+        }
         val suggestions = withContext(Dispatchers.IO) {
             runCatching { repository.homeSuggestions() }.getOrDefault(emptyList())
         }

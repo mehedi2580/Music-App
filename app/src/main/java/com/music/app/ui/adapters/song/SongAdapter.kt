@@ -1299,7 +1299,7 @@ open class SongAdapter(
         const val PAYLOAD_PLAYING_STATE = "playing_state"
         const val HIGHLIGHT_CACHE_MAX = 128
         const val SONGS_PERSISTED_COLOR_KEY = "songs_last_song_title_color"
-        const val PRECOMPUTE_DELAY_MS = 150L
+        const val PRECOMPUTE_DELAY_MS = 350L
         const val PRECOMPUTE_MAX_JOBS = 48
         const val PRECOMPUTE_COVER_SIZE = 256
     }

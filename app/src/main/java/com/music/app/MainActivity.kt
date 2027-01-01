@@ -75,6 +75,7 @@ import com.music.app.playback.library.SearchQueryProvider
 import com.music.app.ui.IScrollHelper
 import com.music.app.ui.component.base.AbsRecyclerViewFragment
 import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
+import com.music.app.ui.screen.library.home.HomeViewModel
 import com.music.app.ui.screen.library.search.SearchFragment
 import com.music.app.ui.screen.profile.FloatingTopBarActionsPill
 import com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
@@ -93,11 +94,13 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
 
     private val updateViewModel: UpdateViewModel by viewModel()
+    private val homeViewModel: HomeViewModel by viewModel()
     private val mediaEventBus: MediaEventBus by inject()
 
     private var isTopLevelTab by mutableStateOf(false)
     private var showLibraryMenuInPill by mutableStateOf(false)
     private var isActionModeActive by mutableStateOf(false)
+    private var previousDestinationId: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -166,6 +169,8 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
             .setMessage(R.string.scan_media_message)
             .setPositiveButton(R.string.scan_media_positive) { _, _ ->
                 libraryViewModel.scanAllPaths(this).observe(this) {
+                    libraryViewModel.invalidateAll()
+                    homeViewModel.loadSuggestions()
                     // TODO show detailed info about scanned songs
                     showToast(R.string.scan_finished)
                 }
@@ -294,6 +299,12 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
             if (destination.navigatorName == "dialog") {
                 return@addOnDestinationChangedListener
             }
+            if (previousDestinationId == R.id.nav_settings && destination.id != R.id.nav_settings) {
+                libraryViewModel.invalidateAll()
+                homeViewModel.loadSuggestions()
+            }
+            previousDestinationId = destination.id
+
             navigationView.menu.forEach { menuItem ->
                 if (destination.hierarchy.any { it.id == menuItem.itemId }) {
                     menuItem.isChecked = true

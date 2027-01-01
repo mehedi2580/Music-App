@@ -160,7 +160,7 @@ class AlbumListFragment : AbsRecyclerViewCustomGridSizeFragment<AlbumAdapter, Gr
 
     override fun onResume() {
         super.onResume()
-        libraryViewModel.forceReload(ReloadType.Albums)
+        libraryViewModel.loadIfNeeded(ReloadType.Albums)
     }
 
     override fun onPause() {

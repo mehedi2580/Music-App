@@ -183,7 +183,7 @@ class SongListFragment : AbsRecyclerViewCustomGridSizeFragment<SongAdapter, Grid
 
     override fun onResume() {
         super.onResume()
-        libraryViewModel.forceReload(ReloadType.Songs)
+        libraryViewModel.loadIfNeeded(ReloadType.Songs)
     }
 
     override fun onPause() {

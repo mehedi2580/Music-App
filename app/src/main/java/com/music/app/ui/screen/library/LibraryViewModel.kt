@@ -34,7 +34,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.liveData
 import androidx.lifecycle.viewModelScope
 import com.music.app.coil.CustomPlaylistImageManager
+import com.music.app.core.MediaEventBus
 import com.music.app.core.model.LibraryMargin
+import com.music.app.core.model.MediaEvent
 import com.music.app.core.model.filesystem.FileSystemItem
 import com.music.app.core.model.filesystem.FileSystemQuery
 import com.music.app.data.SongProvider
@@ -68,18 +70,34 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
+import java.util.Collections
+import java.util.EnumSet
 import kotlin.coroutines.resume
 
 class LibraryViewModel(
     private val repository: Repository,
     private val inclExclDao: InclExclDao,
-    private val customPlaylistImageManager: CustomPlaylistImageManager
+    private val customPlaylistImageManager: CustomPlaylistImageManager,
+    private val eventBus: MediaEventBus
 ) : ViewModel() {
+
+    private val dirtyTypes: MutableSet<ReloadType> =
+        Collections.synchronizedSet(EnumSet.noneOf(ReloadType::class.java))
 
     init {
         viewModelScope.launch(IO) {
             initializeBlacklist()
             deleteMissingContent()
+            invalidateAll()
+        }
+        viewModelScope.launch {
+            eventBus.eventFlow.collect { event ->
+                when (event) {
+                    MediaEvent.MediaContentChanged -> invalidateAll()
+                    MediaEvent.FavoriteContentChanged -> dirtyTypes.add(ReloadType.Playlists)
+                    else -> Unit
+                }
+            }
         }
     }
 
@@ -144,7 +162,27 @@ class LibraryViewModel(
         emit(repository.allSongs())
     }
 
+    fun invalidateAll() {
+        dirtyTypes.addAll(ReloadType.entries)
+    }
+
+    fun loadIfNeeded(reloadType: ReloadType) {
+        val isLoaded = when (reloadType) {
+            ReloadType.Songs -> songs.value != null
+            ReloadType.Albums -> albums.value != null
+            ReloadType.Artists -> artists.value != null
+            ReloadType.Playlists -> playlists.value != null
+            ReloadType.Genres -> genres.value != null
+            ReloadType.Folders -> fileSystem.value != null
+            ReloadType.Years -> years.value != null
+        }
+        if (!isLoaded || dirtyTypes.remove(reloadType)) {
+            forceReload(reloadType)
+        }
+    }
+
     fun forceReload(reloadType: ReloadType) = viewModelScope.launch(IO) {
+        dirtyTypes.remove(reloadType)
         when (reloadType) {
             ReloadType.Songs -> fetchSongs()
             ReloadType.Albums -> fetchAlbums()
@@ -256,6 +294,7 @@ class LibraryViewModel(
 
     fun blacklistPath(file: File) = viewModelScope.launch(IO) {
         inclExclDao.insertPath(InclExclEntity(file.getCanonicalPathSafe(), InclExclDao.BLACKLIST))
+        invalidateAll()
         forceReload(ReloadType.Folders)
     }
 

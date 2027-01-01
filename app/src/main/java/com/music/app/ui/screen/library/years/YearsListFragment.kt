@@ -51,7 +51,7 @@ class YearsListFragment : AbsRecyclerViewCustomGridSizeFragment<YearAdapter, Gri
 
     override fun onResume() {
         super.onResume()
-        libraryViewModel.forceReload(ReloadType.Years)
+        libraryViewModel.loadIfNeeded(ReloadType.Years)
     }
 
     override fun createLayoutManager(): GridLayoutManager {
