@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -89,14 +91,33 @@ import java.util.Locale
 
 class ProfileBottomSheetDialogFragment : BottomSheetDialogFragment() {
 
-    private var onPhotoPicked: ((Uri) -> Unit)? = null
+    private var editing by mutableStateOf(false)
+    private var pendingPhotoUri by mutableStateOf<Uri?>(null)
+    private var removePhoto by mutableStateOf(false)
 
     private val pickMediaLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            onPhotoPicked?.invoke(uri)
+            pendingPhotoUri = uri
+            removePhoto = false
         }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            editing = savedInstanceState.getBoolean(KEY_EDITING, false)
+            pendingPhotoUri = savedInstanceState.getString(KEY_PENDING_PHOTO_URI)?.toUri()
+            removePhoto = savedInstanceState.getBoolean(KEY_REMOVE_PHOTO, false)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_EDITING, editing)
+        outState.putString(KEY_PENDING_PHOTO_URI, pendingPhotoUri?.toString())
+        outState.putBoolean(KEY_REMOVE_PHOTO, removePhoto)
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -123,23 +144,42 @@ class ProfileBottomSheetDialogFragment : BottomSheetDialogFragment() {
                     val profile by ProfileStore.observe(appContext).collectAsStateWithLifecycle()
                     ProfileBottomSheetContent(
                         profile = profile,
-                        onPickPhoto = { callback ->
-                            onPhotoPicked = callback
+                        editing = editing,
+                        pendingPhotoUri = pendingPhotoUri,
+                        removePhoto = removePhoto,
+                        onEnterEdit = {
+                            pendingPhotoUri = null
+                            removePhoto = false
+                            editing = true
+                        },
+                        onExitEdit = {
+                            pendingPhotoUri = null
+                            removePhoto = false
+                            editing = false
+                        },
+                        onPickPhoto = {
                             pickMediaLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
-                        onSaveProfile = { name, pendingUri, removePhoto ->
+                        onRemovePhoto = {
+                            pendingPhotoUri = null
+                            removePhoto = true
+                        },
+                        onSaveProfile = { name ->
                             val ok = ProfileStore.saveProfile(
                                 context = appContext,
                                 name = name,
-                                pendingPhotoUri = pendingUri,
+                                pendingPhotoUri = pendingPhotoUri,
                                 removePhoto = removePhoto
                             )
-                            if (!ok) {
+                            if (ok) {
+                                pendingPhotoUri = null
+                                removePhoto = false
+                                editing = false
+                            } else {
                                 appContext.showToast(R.string.profile_photo_save_error)
                             }
-                            ok
                         },
                         onOpenSettings = { navigateAndDismiss(R.id.nav_settings) },
                         onOpenHistory = {
@@ -166,6 +206,9 @@ class ProfileBottomSheetDialogFragment : BottomSheetDialogFragment() {
 
     companion object {
         private const val TAG = "ProfileBottomSheet"
+        private const val KEY_EDITING = "profile_editing"
+        private const val KEY_PENDING_PHOTO_URI = "profile_pending_photo_uri"
+        private const val KEY_REMOVE_PHOTO = "profile_remove_photo"
 
         fun show(fragmentManager: FragmentManager) {
             if (fragmentManager.isStateSaved) return
@@ -178,16 +221,20 @@ class ProfileBottomSheetDialogFragment : BottomSheetDialogFragment() {
 @Composable
 private fun ProfileBottomSheetContent(
     profile: UserProfile,
-    onPickPhoto: (onPicked: (Uri) -> Unit) -> Unit,
-    onSaveProfile: suspend (name: String, pendingUri: Uri?, removePhoto: Boolean) -> Boolean,
+    editing: Boolean,
+    pendingPhotoUri: Uri?,
+    removePhoto: Boolean,
+    onEnterEdit: () -> Unit,
+    onExitEdit: () -> Unit,
+    onPickPhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+    onSaveProfile: suspend (name: String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenAbout: () -> Unit
 ) {
-    var editing by remember { mutableStateOf(false) }
-
     BottomSheetDialogSurface {
         AnimatedContent(
             targetState = editing,
@@ -197,7 +244,7 @@ private fun ProfileBottomSheetContent(
             if (!isEditing) {
                 ProfileOverviewPage(
                     profile = profile,
-                    onEditClick = { editing = true },
+                    onEditClick = onEnterEdit,
                     onOpenSettings = onOpenSettings,
                     onOpenHistory = onOpenHistory,
                     onOpenEqualizer = onOpenEqualizer,
@@ -207,14 +254,12 @@ private fun ProfileBottomSheetContent(
             } else {
                 ProfileEditPage(
                     profile = profile,
-                    onBack = { editing = false },
+                    pendingPhotoUri = pendingPhotoUri,
+                    removePhoto = removePhoto,
+                    onBack = onExitEdit,
                     onPickPhoto = onPickPhoto,
-                    onSave = { name, pendingUri, removePhoto ->
-                        val ok = onSaveProfile(name, pendingUri, removePhoto)
-                        if (ok) {
-                            editing = false
-                        }
-                    }
+                    onRemovePhoto = onRemovePhoto,
+                    onSave = onSaveProfile
                 )
             }
         }
@@ -313,14 +358,15 @@ private fun ProfileOverviewPage(
 @Composable
 private fun ProfileEditPage(
     profile: UserProfile,
+    pendingPhotoUri: Uri?,
+    removePhoto: Boolean,
     onBack: () -> Unit,
-    onPickPhoto: (onPicked: (Uri) -> Unit) -> Unit,
-    onSave: suspend (name: String, pendingUri: Uri?, removePhoto: Boolean) -> Unit
+    onPickPhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+    onSave: suspend (name: String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var nameInput by remember(profile.name) { mutableStateOf(profile.name) }
-    var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
-    var removePhoto by remember { mutableStateOf(false) }
+    var nameInput by rememberSaveable(profile.name) { mutableStateOf(profile.name) }
     var isSaving by remember { mutableStateOf(false) }
 
     val draftInitial = remember(nameInput) {
@@ -331,13 +377,6 @@ private fun ProfileEditPage(
     val hasChanges = nameInput.trim() != profile.name.trim() ||
         pendingPhotoUri != null ||
         (removePhoto && profile.avatarPath != null)
-
-    val launchPhotoPicker = {
-        onPickPhoto { uri ->
-            pendingPhotoUri = uri
-            removePhoto = false
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -379,7 +418,7 @@ private fun ProfileEditPage(
             Box(
                 modifier = Modifier
                     .size(96.dp)
-                    .clickable(enabled = !isSaving, role = Role.Button, onClick = launchPhotoPicker)
+                    .clickable(enabled = !isSaving, role = Role.Button, onClick = onPickPhoto)
             ) {
                 ProfileAvatar(
                     avatarPath = if (removePhoto) null else profile.avatarPath,
@@ -422,7 +461,7 @@ private fun ProfileEditPage(
             iconRes = R.drawable.ic_photo_camera_24dp,
             title = stringResource(R.string.profile_choose_photo),
             enabled = !isSaving,
-            onClick = launchPhotoPicker
+            onClick = onPickPhoto
         )
 
         if (hasEffectivePhoto) {
@@ -432,10 +471,7 @@ private fun ProfileEditPage(
                 title = stringResource(R.string.profile_remove_photo),
                 enabled = !isSaving,
                 showChevron = false,
-                onClick = {
-                    pendingPhotoUri = null
-                    removePhoto = true
-                }
+                onClick = onRemovePhoto
             )
         }
 
@@ -475,7 +511,7 @@ private fun ProfileEditPage(
                     isSaving = true
                     scope.launch {
                         try {
-                            onSave(nameInput, pendingPhotoUri, removePhoto)
+                            onSave(nameInput)
                         } finally {
                             isSaving = false
                         }

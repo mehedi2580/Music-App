@@ -1,9 +1,12 @@
 package com.music.app.ui.screen.profile
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -15,6 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 import kotlin.math.min
 
@@ -88,7 +94,7 @@ object ProfileStore {
 
     /**
      * Persists the updated profile name and optional photo change.
-     * - [pendingPhotoUri] non-null: decodes, center-crops, downscales and saves the new avatar.
+     * - [pendingPhotoUri] non-null: decodes, orients, center-crops, downscales and atomically replaces the avatar.
      * - [removePhoto] true (when [pendingPhotoUri] is null): deletes the existing avatar file.
      */
     suspend fun saveProfile(
@@ -106,22 +112,20 @@ object ProfileStore {
 
         var newAvatarPath = _profile.value.avatarPath
         var newVersion = _profile.value.avatarVersion
-        var success = true
 
         if (pendingPhotoUri != null) {
             val saved = writeAvatarFromUri(appContext, pendingPhotoUri, avatarFile)
-            if (saved) {
-                newAvatarPath = avatarFile.absolutePath
-                newVersion = System.currentTimeMillis()
-            } else {
-                success = false
+            if (!saved) {
+                return@withContext false
             }
+            newAvatarPath = avatarFile.absolutePath
+            newVersion = nextAvatarVersion(newVersion)
         } else if (removePhoto) {
             if (avatarFile.exists()) {
                 avatarFile.delete()
             }
             newAvatarPath = null
-            newVersion = System.currentTimeMillis()
+            newVersion = nextAvatarVersion(newVersion)
         }
 
         prefs.edit {
@@ -134,8 +138,11 @@ object ProfileStore {
             avatarPath = newAvatarPath,
             avatarVersion = newVersion
         )
-        success
+        true
     }
+
+    private fun nextAvatarVersion(previous: Long): Long =
+        maxOf(System.currentTimeMillis(), previous + 1L)
 
     private fun writeAvatarFromUri(context: Context, uri: Uri, destFile: File): Boolean {
         return try {
@@ -159,10 +166,8 @@ object ProfileStore {
                         return false
                     }
                 }
-                if (destFile.exists()) {
-                    destFile.delete()
-                }
-                tempFile.renameTo(destFile)
+                replaceFileAtomically(tempFile, destFile)
+                true
             } finally {
                 finalBitmap.recycle()
                 if (tempFile.exists()) {
@@ -172,6 +177,21 @@ object ProfileStore {
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to save profile avatar from uri", t)
             false
+        }
+    }
+
+    private fun replaceFileAtomically(source: File, target: File) {
+        val sourcePath = source.toPath()
+        val targetPath = target.toPath()
+        try {
+            Files.move(
+                sourcePath,
+                targetPath,
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
@@ -200,9 +220,58 @@ object ProfileStore {
                 sampleSize *= 2
             }
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return null
+            applyExifOrientation(context, uri, decoded)
+        }
+    }
+
+    @SuppressLint("ExifInterface")
+    private fun applyExifOrientation(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {
+        val orientation = try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (_: Throwable) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
             }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+        return try {
+            val oriented = Bitmap.createBitmap(
+                bitmap,
+                0,
+                0,
+                bitmap.width,
+                bitmap.height,
+                matrix,
+                true
+            )
+            if (oriented !== bitmap) {
+                bitmap.recycle()
+            }
+            oriented
+        } catch (_: Throwable) {
+            bitmap
         }
     }
 

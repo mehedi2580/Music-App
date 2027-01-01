@@ -46,6 +46,7 @@ import com.music.app.extensions.requestView
 import com.music.app.extensions.topLevelTransition
 import com.music.app.ui.IScrollHelper
 import com.music.app.ui.component.base.AbsMainActivityFragment
+import com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
 import com.music.app.ui.theme.MusicTheme
 import com.music.app.util.Preferences
 import kotlinx.coroutines.Dispatchers
@@ -128,8 +129,7 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper {
                             findNavController().navigate(R.id.nav_settings)
                         },
                         onProfileClick = {
-                            com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
-                                .show(parentFragmentManager)
+                            ProfileBottomSheetDialogFragment.show(parentFragmentManager)
                         },
                         scrollToTopTrigger = scrollToTopTrigger,
                         onScrollToTopDone = { scrollToTopTrigger = false },

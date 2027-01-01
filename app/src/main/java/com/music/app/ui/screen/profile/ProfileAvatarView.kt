@@ -37,6 +37,7 @@ class ProfileAvatarView @JvmOverloads constructor(
 
     private val touchSizePx = dp(40f).toInt()
     private val avatarRadiusPx = dp(16f)
+    private val strokeInsetPx = dp(1f)
 
     private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -95,9 +96,7 @@ class ProfileAvatarView @JvmOverloads constructor(
     fun bind(profile: UserProfile, scope: CoroutineScope) {
         currentProfile = profile
         val path = profile.avatarPath
-        val key = if (path != null) "${path}_${profile.avatarVersion}" else null
-
-        if (key == null) {
+        if (path == null) {
             loadJob?.cancel()
             loadedAvatarKey = null
             loadedBitmap = null
@@ -106,6 +105,7 @@ class ProfileAvatarView @JvmOverloads constructor(
             return
         }
 
+        val key = "${path}_${profile.avatarVersion}"
         if (key == loadedAvatarKey && bitmapShader != null) {
             invalidate()
             return
@@ -140,7 +140,7 @@ class ProfileAvatarView @JvmOverloads constructor(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
-        val radius = min(avatarRadiusPx, min(cx, cy) - dp(1f))
+        val radius = min(avatarRadiusPx, min(cx, cy) - strokeInsetPx)
 
         canvas.drawCircle(cx, cy, radius, circlePaint)
 
