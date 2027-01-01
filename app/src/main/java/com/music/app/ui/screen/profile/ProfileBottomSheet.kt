@@ -12,6 +12,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +63,8 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -596,16 +599,66 @@ private fun ProfileActionCard(
 }
 
 @Composable
+fun TopBarProfileActionsPill(
+    profile: UserProfile,
+    onSearchClick: () -> Unit,
+    onProfileClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+        ),
+        modifier = modifier.height(44.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(start = 6.dp, end = 4.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onSearchClick)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search_24dp),
+                    contentDescription = stringResource(R.string.search_label),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            ProfileAvatarButton(
+                profile = profile,
+                onClick = onProfileClick,
+                touchSize = 36.dp,
+                avatarSize = 32.dp
+            )
+        }
+    }
+}
+
+@Composable
 fun ProfileAvatarButton(
     profile: UserProfile,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    touchSize: Dp = 40.dp,
+    avatarSize: Dp = 34.dp,
+    fontSize: TextUnit = 14.sp
 ) {
+    val profileLabel = stringResource(R.string.profile_title)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(40.dp)
+            .size(touchSize)
             .clip(CircleShape)
+            .semantics(mergeDescendants = true) { contentDescription = profileLabel }
             .clickable(role = Role.Button, onClick = onClick)
     ) {
         ProfileAvatar(
@@ -613,8 +666,8 @@ fun ProfileAvatarButton(
             avatarVersion = profile.avatarVersion,
             pendingUri = null,
             initial = profile.initial,
-            size = 34.dp,
-            fontSize = 14.sp
+            size = avatarSize,
+            fontSize = fontSize
         )
     }
 }

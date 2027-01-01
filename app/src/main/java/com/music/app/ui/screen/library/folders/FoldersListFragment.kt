@@ -339,6 +339,11 @@ class FoldersListFragment : AbsRecyclerViewCustomGridSizeFragment<FileAdapter, G
     override fun onPrepareMenu(menu: Menu) {
         super.onPrepareMenu(menu)
         sortMode.createMenu(menu)
+        val currentFileSystem = fileSystem
+        menu.findItem(R.id.action_set_as_start_directory)?.isVisible =
+            currentFileSystem != null && !currentFileSystem.isFlatView && !currentFileSystem.isStorageRoot
+        menu.findItem(R.id.action_go_to_start_directory)?.isVisible =
+            currentFileSystem != null && !currentFileSystem.isFlatView
     }
 
     override fun onMenuItemSelected(item: MenuItem): Boolean {

@@ -82,15 +82,12 @@ import com.music.app.extensions.observeKeyAsState
 import com.music.app.extensions.resources.toReadableHighlightColor
 import com.music.app.ui.component.compose.MusicTopAppBar
 import com.music.app.ui.component.compose.EmptyView
-import com.music.app.ui.component.compose.menu.MenuDefaults
-import com.music.app.ui.component.compose.menu.MenuItem
-import com.music.app.ui.component.compose.menu.TopAppBarMenu
 import com.music.app.ui.component.compose.rememberTopAppBarScrollBehavior
 import com.music.app.ui.component.views.TopAppBarLayout
 import com.music.app.ui.screen.library.LibraryViewModel
 import com.music.app.ui.screen.player.PlayerViewModel
-import com.music.app.ui.screen.profile.ProfileAvatarButton
 import com.music.app.ui.screen.profile.ProfileStore
+import com.music.app.ui.screen.profile.TopBarProfileActionsPill
 import com.music.app.util.APPBAR_MODE
 import com.music.app.util.AppBarMode
 import com.music.app.util.NOW_PLAYING_SCREEN
@@ -126,7 +123,6 @@ fun HomeScreen(
     onPlayAlbumClick: (Album) -> Unit,
     onOpenSuggestion: (Suggestion) -> Unit,
     onSearchClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     onProfileClick: () -> Unit = {},
     scrollToTopTrigger: Boolean = false,
     onScrollToTopDone: () -> Unit = {},
@@ -1119,27 +1115,11 @@ fun HomeScreen(
                     )
                 },
                 actions = {
-                    TopAppBarMenu(
-                        items = listOf(
-                            MenuItem.Button.Action(
-                                icon = painterResource(R.drawable.ic_search_24dp),
-                                text = stringResource(R.string.search_label),
-                                onClick = onSearchClick
-                            ),
-                            MenuItem.Button.Action(
-                                icon = painterResource(R.drawable.ic_settings_24dp),
-                                text = stringResource(R.string.settings_title),
-                                onClick = onSettingsClick
-                            )
-                        ),
-                        colors = MenuDefaults.topAppBarMenuColors(
-                            actionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
-                    )
-                    ProfileAvatarButton(
+                    TopBarProfileActionsPill(
                         profile = profile,
-                        onClick = onProfileClick,
-                        modifier = Modifier.padding(start = 4.dp)
+                        onSearchClick = onSearchClick,
+                        onProfileClick = onProfileClick,
+                        modifier = Modifier.padding(end = 4.dp)
                     )
                 },
                 headerMode = headerMode,

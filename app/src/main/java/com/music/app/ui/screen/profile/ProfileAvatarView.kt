@@ -35,7 +35,7 @@ class ProfileAvatarView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private val touchSizePx = dp(40f).toInt()
+    private val touchSizePx = dp(36f).toInt()
     private val avatarRadiusPx = dp(16f)
     private val strokeInsetPx = dp(1f)
 

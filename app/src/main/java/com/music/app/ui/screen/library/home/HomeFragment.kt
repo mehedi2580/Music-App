@@ -125,9 +125,6 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper {
                         onSearchClick = {
                             findNavController().navigate(R.id.nav_search)
                         },
-                        onSettingsClick = {
-                            findNavController().navigate(R.id.nav_settings)
-                        },
                         onProfileClick = {
                             ProfileBottomSheetDialogFragment.show(parentFragmentManager)
                         },
