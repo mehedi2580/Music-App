@@ -27,7 +27,7 @@ object FileUtil : KoinComponent {
 
     const val PLAYLISTS_DIRECTORY_NAME = "Playlists"
 
-    // Directories that are accessible only for Booming
+    // Directories that are accessible only for Music
     private const val FONTS_DIRECTORY_NAME = "fonts"
     private const val CUSTOM_ARTIST_IMAGES_DIRECTORY_NAME = "custom_artist_images"
     private const val CUSTOM_PLAYLIST_IMAGES_DIRECTORY_NAME = "custom_playlist_images"
