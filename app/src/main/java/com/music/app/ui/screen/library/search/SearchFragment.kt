@@ -1,0 +1,490 @@
+/*
+ * Copyright (c) 2024 Christians Martínez Alvarado
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.music.app.ui.screen.library.search
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.AnimationUtils
+import android.view.animation.DecelerateInterpolator
+import android.widget.TextView
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.os.BundleCompat
+import androidx.core.view.children
+import androidx.core.view.isGone
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
+import androidx.navigation.fragment.findNavController
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.RecyclerView.AdapterDataObserver
+import androidx.transition.TransitionManager
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.music.app.R
+import com.music.app.data.SearchFilter
+import com.music.app.data.local.room.PlaylistWithSongs
+import com.music.app.data.model.Album
+import com.music.app.data.model.Artist
+import com.music.app.data.model.Genre
+import com.music.app.data.model.Song
+import com.music.app.data.model.search.SearchQuery
+import com.music.app.databinding.FragmentSearchBinding
+import com.music.app.extensions.applyHorizontalWindowInsets
+import com.music.app.extensions.dip
+import com.music.app.extensions.hideSoftKeyboard
+import com.music.app.extensions.isEmpty
+import com.music.app.extensions.launchAndRepeatWithViewLifecycle
+import com.music.app.extensions.materialSharedAxis
+import com.music.app.extensions.navigation.albumDetailArgs
+import com.music.app.extensions.navigation.artistDetailArgs
+import com.music.app.extensions.navigation.asFragmentExtras
+import com.music.app.extensions.navigation.genreDetailArgs
+import com.music.app.extensions.navigation.playlistDetailArgs
+import com.music.app.extensions.resources.focusAndShowKeyboard
+import com.music.app.extensions.resources.onVerticalScroll
+import com.music.app.extensions.resources.reactionToKey
+import com.music.app.extensions.resources.setupStatusBarForeground
+import com.music.app.extensions.setSupportActionBar
+import com.music.app.extensions.showToast
+import com.music.app.ui.ISearchCallback
+import com.music.app.ui.adapters.SearchAdapter
+import com.music.app.ui.component.base.AbsMainActivityFragment
+import com.music.app.ui.component.menu.onAlbumMenu
+import com.music.app.ui.component.menu.onArtistMenu
+import com.music.app.ui.component.menu.onPlaylistMenu
+import com.music.app.ui.component.menu.onSongMenu
+import com.music.app.ui.component.menu.onSongsMenu
+import com.music.app.util.Preferences
+import kotlinx.coroutines.flow.collectLatest
+import net.yslibrary.android.keyboardvisibilityevent.KeyboardVisibilityEvent
+import org.koin.androidx.viewmodel.ext.android.viewModel
+import java.util.Locale
+
+/**
+ * @author Christians M. A. (mardous)
+ */
+class SearchFragment : AbsMainActivityFragment(R.layout.fragment_search),
+    View.OnClickListener, MaterialButtonToggleGroup.OnButtonCheckedListener, ISearchCallback {
+
+    private var _binding: FragmentSearchBinding? = null
+    private val binding get() = _binding!!
+
+    private val viewModel by viewModel<SearchViewModel>()
+
+    private lateinit var searchAdapter: SearchAdapter
+    private lateinit var voiceSearchLauncher: ActivityResultLauncher<Intent>
+
+    // Search-only downward entrance animation. Every item that
+    // enters from the bottom while scrolling down animates, every
+    // time; scrolling back up never animates.
+    private var searchScrollingDown = false
+    // Rows attach before onScrolled reports the current
+    // scroll direction, so hold them until it is known.
+    private val searchPendingEntranceViews = mutableListOf<View>()
+
+    private val searchScrollListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            if (dy != 0) {
+                searchScrollingDown = dy > 0
+            }
+            flushSearchPendingEntrances()
+        }
+
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                for (view in searchPendingEntranceViews.toList()) {
+                    resetSearchItemAnimation(view)
+                }
+                searchPendingEntranceViews.clear()
+                searchScrollingDown = false
+            }
+        }
+    }
+
+    private val searchChildAttachListener =
+        object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) {
+                val position = binding.recyclerView.getChildAdapterPosition(view)
+                if (position == RecyclerView.NO_POSITION) {
+                    resetSearchItemAnimation(view)
+                    return
+                }
+                val scrollState =
+                    (view.parent as? RecyclerView)?.scrollState
+                if (scrollState == RecyclerView.SCROLL_STATE_DRAGGING ||
+                        scrollState == RecyclerView.SCROLL_STATE_SETTLING) {
+                    // Hide until onScrolled confirms the current
+                    // direction; it runs before this row is drawn.
+                    view.animate().cancel()
+                    view.alpha = 0f
+                    if (view !in searchPendingEntranceViews) {
+                        searchPendingEntranceViews.add(view)
+                    }
+                    view.post {
+                        if (searchPendingEntranceViews.remove(view)) {
+                            evaluateSearchEntrance(view)
+                        }
+                    }
+                } else {
+                    evaluateSearchEntrance(view)
+                }
+            }
+
+            override fun onChildViewDetachedFromWindow(view: View) {
+                searchPendingEntranceViews.remove(view)
+                resetSearchItemAnimation(view)
+            }
+        }
+
+    private fun evaluateSearchEntrance(view: View) {
+        if (searchScrollingDown && Preferences.listAnimation) {
+            view.animate().cancel()
+            view.alpha = 0f
+            view.translationY = 60f
+            view.scaleX = 0.96f
+            view.scaleY = 0.96f
+            view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(260)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            resetSearchItemAnimation(view)
+        }
+    }
+
+    private fun flushSearchPendingEntrances() {
+        if (searchPendingEntranceViews.isEmpty()) return
+        val pending = searchPendingEntranceViews.toList()
+        searchPendingEntranceViews.clear()
+        for (view in pending) {
+            evaluateSearchEntrance(view)
+        }
+    }
+
+    private fun resetSearchItemAnimation(view: View) {
+        view.animate().cancel()
+        view.alpha = 1f
+        view.translationY = 0f
+        view.scaleX = 1f
+        view.scaleY = 1f
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        _binding = FragmentSearchBinding.bind(view)
+        setSupportActionBar(binding.toolbar)
+        materialSharedAxis(view)
+        view.applyHorizontalWindowInsets()
+
+        setupRecyclerView()
+
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            viewModel.searchFilter.collect { searchFilter ->
+                if (searchFilter != null) {
+                    val compatibleModes = searchFilter.getCompatibleModes().map { it.buttonId }
+
+                    binding.modeButtonGroup.children.map { it as MaterialButton }
+                        .filter { !compatibleModes.contains(it.id) }
+                        .forEach { it.isVisible = false }
+                    binding.modeButtonGroup.isSelectionRequired = true
+                    binding.modeButtonGroup.check(compatibleModes.first())
+
+                    binding.searchView.hint = searchFilter.getName()
+                    binding.filterScrollView.isVisible = searchFilter.getCompatibleModes().size > 1
+                }
+            }
+        }
+
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            viewModel.searchResult.collect { result ->
+                searchAdapter.dataSet = result
+            }
+        }
+
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            viewModel.queueFlow.collectLatest { (songs, startPos, songClickBehavior) ->
+                playerViewModel.openSongs(startPos, songs, songClickBehavior)
+                if (!songClickBehavior.isAbleToPlay) {
+                    showToast(R.string.added_title_to_playing_queue)
+                }
+            }
+        }
+
+        // Observe playlists-related changes
+        libraryViewModel.getPlaylists().observe(viewLifecycleOwner) {
+            viewModel.refresh()
+        }
+
+        binding.appBar.setupStatusBarForeground()
+        binding.toolbar.setNavigationOnClickListener {
+            findNavController().navigateUp()
+        }
+        binding.voiceSearch.setOnClickListener(this)
+        binding.clearText.setOnClickListener(this)
+        binding.modeButtonGroup.addOnButtonCheckedListener(this)
+        binding.searchView.apply {
+            reactionToKey(KeyEvent.KEYCODE_ENTER) {
+                hideSoftKeyboard()
+            }
+            doAfterTextChanged {
+                search(it?.toString())
+            }
+            focusAndShowKeyboard()
+        }
+        binding.keyboardPopup.setOnClickListener {
+            if (!searchAdapter.isInQuickSelectMode) {
+                binding.searchView.focusAndShowKeyboard()
+            }
+        }
+
+        libraryViewModel.getMiniPlayerMargin().observe(viewLifecycleOwner) {
+            binding.recyclerView.updatePadding(bottom = it.getWithSpace(dip(R.dimen.fab_size_padding)))
+        }
+
+        libraryViewModel.getFabMargin().observe(viewLifecycleOwner) {
+            binding.keyboardPopup.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                bottomMargin = it.getWithSpace()
+            }
+        }
+
+        KeyboardVisibilityEvent.setEventListener(requireActivity(), viewLifecycleOwner) {
+            if (it) {
+                binding.keyboardPopup.hide()
+            } else {
+                binding.keyboardPopup.show()
+            }
+        }
+
+        voiceSearchLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (it.resultCode == Activity.RESULT_OK && it.data != null) {
+                val result = it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                val newQuery = result?.get(0)
+                binding.searchView.setText(newQuery, TextView.BufferType.EDITABLE)
+            }
+        }
+
+        if (savedInstanceState == null) {
+            val filterMode = arguments?.let {
+                BundleCompat.getSerializable(it, MODE, SearchQuery.FilterMode::class.java)
+            }
+            binding.modeButtonGroup.check(filterMode?.buttonId ?: View.NO_ID)
+            binding.searchView.setText(arguments?.getString(QUERY))
+            viewModel.updateFilter(arguments?.let {
+                BundleCompat.getParcelable(it, FILTER, SearchFilter::class.java)
+            })
+        }
+    }
+
+    private val adapterDataObserver = object : AdapterDataObserver() {
+        override fun onChanged() {
+            super.onChanged()
+            val isEmpty = searchAdapter.isEmpty
+            if (!isEmpty) {
+                binding.recyclerView.scheduleLayoutAnimation()
+            }
+            binding.empty.isVisible = isEmpty
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupRecyclerView() {
+        searchAdapter = SearchAdapter(requireActivity(), emptyList(), this).apply {
+            registerAdapterDataObserver(adapterDataObserver)
+        }
+        binding.recyclerView.apply {
+            layoutAnimation = AnimationUtils.loadLayoutAnimation(context, R.anim.layout_animation_fall_down)
+                .apply { animation.duration = resources.getInteger(R.integer.short_anim_time).toLong() }
+            layoutManager = LinearLayoutManager(activity)
+            adapter = searchAdapter
+            onVerticalScroll(viewLifecycleOwner,
+                onScrollDown = { binding.keyboardPopup.shrink() },
+                onScrollUp = { binding.keyboardPopup.extend() }
+            )
+            addOnScrollListener(searchScrollListener)
+            addOnChildAttachStateChangeListener(searchChildAttachListener)
+        }
+    }
+
+    override fun onClick(view: View) {
+        when (view) {
+            binding.voiceSearch -> startVoiceSearch()
+            binding.clearText -> binding.searchView.text?.clear()
+        }
+    }
+
+    override fun onButtonChecked(
+        group: MaterialButtonToggleGroup,
+        checkedId: Int,
+        isChecked: Boolean
+    ) {
+        val searchMode = SearchQuery.FilterMode.entries
+            .firstOrNull { it.buttonId == group.checkedButtonId }
+        viewModel.updateQuery(mode = searchMode)
+    }
+
+    override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {}
+
+    override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+        return when (menuItem.itemId) {
+            android.R.id.home -> {
+                findNavController().navigateUp()
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    override fun songClick(song: Song, results: List<Any>) {
+        viewModel.songClick(song, results)
+    }
+
+    override fun songMenuItemClick(song: Song, menuItem: MenuItem): Boolean {
+        return song.onSongMenu(this, menuItem)
+    }
+
+    override fun albumClick(album: Album, sharedElements: Array<Pair<View, String>>) {
+        findNavController().navigate(
+            R.id.nav_album_detail,
+            albumDetailArgs(album.id),
+            null,
+            sharedElements.asFragmentExtras()
+        )
+    }
+
+    override fun albumMenuItemClick(
+        album: Album,
+        menuItem: MenuItem,
+        sharedElements: Array<Pair<View, String>>
+    ): Boolean {
+        return album.onAlbumMenu(this, menuItem)
+    }
+
+    override fun artistClick(artist: Artist, sharedElements: Array<Pair<View, String>>) {
+        findNavController().navigate(
+            R.id.nav_artist_detail,
+            artistDetailArgs(artist),
+            null,
+            sharedElements.asFragmentExtras()
+        )
+    }
+
+    override fun artistMenuItemClick(
+        artist: Artist,
+        menuItem: MenuItem,
+        sharedElements: Array<Pair<View, String>>
+    ): Boolean {
+        return artist.onArtistMenu(this, menuItem)
+    }
+
+    override fun playlistClick(playlist: PlaylistWithSongs) {
+        findNavController().navigate(R.id.nav_playlist_detail, playlistDetailArgs(playlist.playlistEntity.playListId))
+    }
+
+    override fun playlistMenuItemClick(playlist: PlaylistWithSongs, menuItem: MenuItem): Boolean {
+        return playlist.onPlaylistMenu(this, menuItem)
+    }
+
+    override fun onMultipleItemAction(menuItem: MenuItem, selection: List<Song>) {
+        selection.onSongsMenu(this, menuItem)
+    }
+
+    override fun genreClick(genre: Genre) {
+        findNavController().navigate(R.id.nav_genre_detail, genreDetailArgs(genre))
+    }
+
+    private fun search(query: String?) {
+        if (query == null) return
+        TransitionManager.beginDelayedTransition(binding.appBar)
+        binding.voiceSearch.isGone = query.isNotEmpty()
+        binding.clearText.isVisible = query.isNotEmpty()
+        viewModel.updateQuery(query = query)
+    }
+
+    private fun startVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.search_hint))
+        }
+        try {
+            voiceSearchLauncher.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            e.printStackTrace()
+            showToast(R.string.speech_not_supported)
+        }
+    }
+
+    private fun hideSoftKeyboard() {
+        activity?.hideSoftKeyboard()
+        binding.searchView.clearFocus()
+    }
+
+    override fun onMediaContentChanged() {
+        super.onMediaContentChanged()
+        viewModel.refresh()
+    }
+
+    override fun onDestroyView() {
+        binding.recyclerView.removeOnScrollListener(searchScrollListener)
+        binding.recyclerView.removeOnChildAttachStateChangeListener(searchChildAttachListener)
+        searchScrollingDown = false
+        for (view in searchPendingEntranceViews) {
+            resetSearchItemAnimation(view)
+        }
+        searchPendingEntranceViews.clear()
+        hideSoftKeyboard()
+        super.onDestroyView()
+        searchAdapter.unregisterAdapterDataObserver(adapterDataObserver)
+        binding.modeButtonGroup.removeOnButtonCheckedListener(this)
+        binding.searchView.setOnKeyListener(null)
+        _binding = null
+    }
+
+    override fun onPause() {
+        super.onPause()
+        searchAdapter.actionMode?.finish()
+    }
+
+    companion object {
+        const val MODE = "mode"
+        const val QUERY = "query"
+        private const val FILTER = "filter"
+    }
+}

@@ -1,0 +1,155 @@
+name: Android CI
+
+on:
+  push:
+    branches-ignore: [ "stable" ]
+    paths-ignore:
+      - ".github/**"
+      - "!.github/workflows/**"
+      - ".idea/"
+      - "assets/"
+      - "metadata/"
+      - '.gitignore'
+      - "*.md"
+      - "LICENSE.txt"
+  pull_request:
+    branches-ignore: [ "stable" ]
+    paths-ignore:
+      - ".github/**"
+      - "!.github/workflows/**"
+      - ".idea/"
+      - "assets/"
+      - "metadata/"
+      - '.gitignore'
+      - "*.md"
+      - "LICENSE.txt"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: 21
+          distribution: 'zulu'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run Lint
+        run: ./gradlew lintGithubDebug
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/setup-java@v5
+      with:
+        java-version: 21
+        distribution: 'zulu'
+        cache: gradle
+
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+
+    - name: Create Last.fm config
+      if: github.event_name != 'pull_request'
+      env:
+        LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+        LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+      run: |
+        PROPERTIES_FILE="local.properties"
+        echo "LASTFM_API_KEY=${LASTFM_API_KEY}" >> $PROPERTIES_FILE
+        echo "LASTFM_SECRET=${LASTFM_SECRET}" >> $PROPERTIES_FILE
+
+    # CI has no release keystore, so the release build type is
+    # debug-signed (see app/build.gradle.kts). These APKs are for
+    # testing only and must not be distributed as a release; the
+    # verify step below fails if that ever stops being true.
+    # RELEASE_TYPE=CI only sets IS_CI_BUILD / the version git hash;
+    # ABI splits stay enabled so all 5 APKs are produced.
+    - name: Build with Gradle (debug-signed CI APKs, do not distribute)
+      run: |
+        if [ "$EVENT_NAME" = "pull_request" ]; then
+          ./gradlew assembleGithubDebug
+        else
+          ./gradlew assembleGithubRelease
+        fi
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        RELEASE_TYPE: "CI"
+
+    - name: Collect GitHub APKs
+      run: |
+        if [ "${{ github.event_name }}" = "pull_request" ]; then
+          APK_DIR=app/build/outputs/apk/github/debug
+        else
+          APK_DIR=app/build/outputs/apk/github/release
+        fi
+        mkdir -p dist
+        find "$APK_DIR" -name 'Music-*.apk' -exec cp {} dist/ \;
+        ls -lh dist
+        COUNT=$(ls dist/*.apk | wc -l)
+        echo "Collected $COUNT APKs"
+        test "$COUNT" -eq 5
+
+    # Guard the debug-signed contract above: every collected APK
+    # must carry the Android debug certificate. If a real release
+    # keystore is ever wired into CI, this fails instead of
+    # silently uploading release-signed APKs as CI artifacts.
+    - name: Verify APKs are debug-signed
+      run: |
+        APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+        test -n "$APKSIGNER"
+        for apk in dist/*.apk; do
+          echo "Checking $apk"
+          "$APKSIGNER" verify --print-certs "$apk" | grep -q "CN=Android Debug" || {
+            echo "::error::$apk is not debug-signed (CN=Android Debug not found)"
+            exit 1
+          }
+        done
+        echo "All APKs are debug-signed"
+
+    # Upload each APK as its own artifact, same as Build APKs,
+    # so push builds need no separate manual workflow run.
+    - name: Upload arm64-v8a APK artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: Music-github-arm64-v8a
+        path: dist/*-github-arm64-v8a.apk
+        archive: false
+        if-no-files-found: error
+
+    - name: Upload armeabi-v7a APK artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: Music-github-armeabi-v7a
+        path: dist/*-github-armeabi-v7a.apk
+        archive: false
+        if-no-files-found: error
+
+    - name: Upload x86 APK artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: Music-github-x86
+        path: dist/*-github-x86.apk
+        archive: false
+        if-no-files-found: error
+
+    - name: Upload x86_64 APK artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: Music-github-x86_64
+        path: dist/*-github-x86_64.apk
+        archive: false
+        if-no-files-found: error
+
+    - name: Upload universal APK artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: Music-github-universal
+        path: dist/*-github-universal.apk
+        archive: false
+        if-no-files-found: error

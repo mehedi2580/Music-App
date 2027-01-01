@@ -1,0 +1,591 @@
+/*
+ * Copyright (c) 2024 Christians Martínez Alvarado
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.music.app.ui.component.base
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.View.OnTouchListener
+import android.view.ViewConfiguration
+import android.widget.TextView
+import androidx.annotation.CallSuper
+import androidx.annotation.LayoutRes
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
+import com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.music.app.MainActivity
+import com.music.app.R
+import com.music.app.core.model.action.NowPlayingAction
+import com.music.app.core.model.player.PlayerColorScheme
+import com.music.app.core.model.player.PlayerTintTarget
+import com.music.app.core.model.player.ProgressState
+import com.music.app.core.model.theme.NowPlayingScreen
+import com.music.app.data.model.Song
+import com.music.app.extensions.getShapeAppearanceModel
+import com.music.app.extensions.launchAndRepeatWithViewLifecycle
+import com.music.app.extensions.media.asReadableDuration
+import com.music.app.extensions.resources.applyColor
+import com.music.app.ui.component.preferences.dialog.ExtraInfoPreferenceDialog
+import com.music.app.ui.component.views.MusicSlider
+import com.music.app.ui.screen.player.PlayerAnimator
+import com.music.app.ui.screen.player.PlayerViewModel
+import com.music.app.util.ANIMATE_PLAYER_CONTROL
+import com.music.app.util.DISPLAY_ALBUM_TITLE
+import com.music.app.util.DISPLAY_EXTRA_INFO
+import com.music.app.util.ENABLE_SCROLLING_TEXT
+import com.music.app.util.NOW_PLAYING_EXTRA_INFO
+import com.music.app.util.PREFER_ALBUM_ARTIST_NAME
+import com.music.app.util.Preferences
+import com.music.app.util.PROGRESS_BAR_STYLE
+import com.music.app.util.SQUIGGLY_SEEK_BAR
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.androidx.viewmodel.ext.android.activityViewModel
+import java.lang.ref.WeakReference
+
+/**
+ * @author Christians M. A. (mardous)
+ */
+abstract class AbsPlayerControlsFragment(@LayoutRes layoutRes: Int) : Fragment(layoutRes),
+    View.OnClickListener,
+    View.OnLongClickListener,
+    SharedPreferences.OnSharedPreferenceChangeListener,
+    SkipButtonTouchHandler.Callback {
+
+    val playerViewModel: PlayerViewModel by activityViewModel()
+
+    protected var playerFragment: AbsPlayerFragment? = null
+    private var playerAnimator: PlayerAnimator? = null
+
+    protected open val playPauseFab: FloatingActionButton? = null
+    protected open val musicSlider: MusicSlider? = null
+    protected open val repeatButton: MaterialButton? = null
+    protected open val shuffleButton: MaterialButton? = null
+    protected open val songTotalTime: TextView? = null
+    protected open val songCurrentProgress: TextView? = null
+    protected open val songTitleView: TextView? = null
+    protected open val songArtistView: TextView? = null
+    protected open val songInfoView: TextView? = null
+
+    protected var isControlAnimationEnabled: Boolean = false
+        private set
+
+    protected val isShuffleModeOn: Boolean
+        get() = playerViewModel.shuffleModeEnabled
+
+    protected val isRepeatModeOn: Boolean
+        get() = playerViewModel.repeatMode != Player.REPEAT_MODE_OFF
+
+    private var lastPlaybackControlsColor: Int = 0
+    private var lastDisabledPlaybackControlsColor: Int = 0
+
+    // Scheme instance the repeat/shuffle icons were last painted
+    // from. A recreated view replays the held scheme, which can be
+    // stale (generated for an earlier song); tracking the instance
+    // lets a different scheme repaint the icons even when a tint
+    // animation is running, instead of the animation guard
+    // swallowing the repaint and landing on the stale colours.
+    private var lastPaintedScheme: PlayerColorScheme? = null
+
+    private var isShown = false
+
+    // Song the current drag started on; a seek is only committed if
+    // the same song is still playing when the drag ends (the song
+    // may auto-advance mid-drag, and the dragged position would
+    // otherwise seek the new song, possibly past its end).
+    private var dragSongId: Long? = null
+
+    override fun onAttach(context: Context) {
+        super.onAttach(context)
+        playerFragment = parentFragment as? AbsPlayerFragment
+            ?: error("${javaClass.name} must be a child of ${AbsPlayerFragment::class.java.name}")
+    }
+
+    override fun onDetach() {
+        super.onDetach()
+        playerFragment = null
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        isControlAnimationEnabled = Preferences.animateControls
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        view.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            // Pair the scheme with the current song: on view
+            // recreation the scheme flow first replays the held
+            // scheme, which may belong to an earlier song. Painting
+            // it would put stale colours on the icons, and if the
+            // current song's scheme is then deduped or arrives
+            // mid-tint-animation the repaint could be swallowed.
+            // Only paint a scheme tagged for the current song (or
+            // an untagged one); combine re-emits when the song
+            // catches up to the scheme.
+            combine(playerViewModel.colorSchemeFlow, playerViewModel.currentSongFlow)
+            { scheme, song -> Pair(scheme, song) }.collect { (scheme, song) ->
+                // Unspecified carries transparent colours; accepting
+                // it would blank the repeat/shuffle icons until the
+                // next toggle. Keep the last real colours instead.
+                if (scheme == PlayerColorScheme.Unspecified) return@collect
+                if (scheme.songId != -1L && song.id != -1L &&
+                    (scheme.songId != song.id ||
+                        (scheme.songDataPath.isNotEmpty() &&
+                            (scheme.songDataPath != song.data ||
+                                scheme.songVolumeName != song.volumeName)))
+                ) {
+                    return@collect
+                }
+                lastPaintedScheme = scheme
+                lastPlaybackControlsColor = scheme.onSurfaceColor
+                lastDisabledPlaybackControlsColor = scheme.onSurfaceVariantColor
+                // Saved repeat/shuffle state can emit before the
+                // scheme is ready, painting with the initial 0
+                // colour. Repaint now that real colours exist --
+                // but only once the player fragment has applied
+                // this scheme. Painting the final colour here
+                // first made the icons snap to the scheme colour
+                // (or look already applied, so no crossfade ran)
+                // instead of animating from the theme colour on
+                // the first song like the bottom bar icons. If
+                // the scheme is not applied yet, its tint animator
+                // owns the icons; if it was applied and no
+                // animator is running, this repaint is the rescue
+                // for a deduped or instantly applied scheme.
+                if (playerFragment?.hasAppliedScheme(scheme) == true) {
+                    paintRepeatMode(playerViewModel.repeatMode)
+                    paintShuffleMode(playerViewModel.shuffleModeEnabled)
+                }
+            }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            combine(playerViewModel.currentSongFlow, playerViewModel.nextSongFlow)
+            { currentSong, nextSong -> Pair(currentSong, nextSong) }.collect { (current, next) ->
+                onSongInfoChanged(current, next)
+            }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            playerViewModel.extraInfoFlow.collect { extraInfo ->
+                onExtraInfoChanged(extraInfo)
+            }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            playerViewModel.isPlayingFlow.collect { isPlaying ->
+                onUpdatePlayPause(isPlaying)
+                musicSlider?.animateSquigglyProgress = isPlaying && isSliderVisible
+            }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            playerViewModel.repeatModeFlow.collect { repeatMode ->
+                onUpdateRepeatMode(repeatMode)
+            }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            playerViewModel.shuffleModeFlow.collect { shuffleMode ->
+                onUpdateShuffleMode(shuffleMode)
+            }
+        }
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            combine(
+                playerViewModel.progressFlow,
+                playerViewModel.durationFlow
+            ) { progress, duration -> ProgressState(progress, duration) }
+                .filter { progress -> progress.mayUpdateUI }
+                .collectLatest { progress ->
+                    if (musicSlider?.isTrackingTouch == false) {
+                        onUpdateSlider(progress.progress, progress.total)
+                    }
+                }
+        }
+        Preferences.registerOnSharedPreferenceChangeListener(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        playerAnimator = onCreatePlayerAnimator()
+        if (Preferences.circularPlayButton) {
+            playPauseFab?.shapeAppearanceModel = requireContext().getShapeAppearanceModel(
+                com.google.android.material.R.style.ShapeAppearance_Material3_Corner_Large,
+                R.style.CircularShapeAppearance
+            )
+        }
+        songTotalTime?.setOnClickListener(this)
+        songInfoView?.setOnLongClickListener(this)
+        setUpProgressSlider()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The progress style may have changed while paused (Settings,
+        // backup restore) without the preference listener reaching
+        // us; re-read it instead of showing the stale style.
+        musicSlider?.setProgressBarStyle(Preferences.progressBarStyle)
+        musicSlider?.animateSquigglyProgress =
+            playerViewModel.isPlaying && isSliderVisible
+        val isShown = (activity as? MainActivity)?.panelState == STATE_EXPANDED
+        if (isShown && playerAnimator?.isPrepared == true) {
+            onShow()
+        } else if (!isShown && playerAnimator?.isPrepared == false) {
+            onHide()
+        } else {
+            onShow()
+        }
+    }
+
+    override fun onClick(view: View) {
+        when (view) {
+            songTotalTime -> {
+                val preferRemainingTime = Preferences.preferRemainingTime
+                Preferences.preferRemainingTime = !preferRemainingTime
+            }
+        }
+    }
+
+    override fun onLongClick(view: View): Boolean {
+        if (view.id == R.id.songInfo) {
+            ExtraInfoPreferenceDialog
+                .nowPlaying()
+                .show(childFragmentManager, "NOW_PLAYING_EXTRA_INFO")
+            return true
+        }
+        return false
+    }
+
+    override fun onSkipButtonHold(direction: Int) {
+        when (direction) {
+            SkipButtonTouchHandler.DIRECTION_NEXT -> playerViewModel.seekForward()
+            SkipButtonTouchHandler.DIRECTION_PREVIOUS -> {
+                // Seek-back landing at the start is positioning,
+                // not a song change; PlayerViewModel.seekBack marks
+                // it so no restart reveal runs.
+                playerViewModel.seekBack()
+            }
+        }
+    }
+
+    override fun onSkipButtonTap(direction: Int) {
+        when (direction) {
+            SkipButtonTouchHandler.DIRECTION_NEXT -> playerViewModel.seekToNext()
+            SkipButtonTouchHandler.DIRECTION_PREVIOUS -> playerViewModel.seekToPrevious()
+        }
+    }
+
+    protected fun getSkipButtonTouchHandler(direction: Int): SkipButtonTouchHandler {
+        return SkipButtonTouchHandler(direction, this)
+    }
+
+    private fun setUpProgressSlider() {
+        musicSlider?.setProgressBarStyle(Preferences.progressBarStyle)
+        musicSlider?.setListener(object : MusicSlider.Listener {
+            override fun onProgressChanged(slider: MusicSlider, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    onUpdateSlider(progress.toLong(), playerViewModel.duration)
+                }
+            }
+
+            override fun onStartTrackingTouch(slider: MusicSlider) {
+                dragSongId = playerViewModel.currentSong.id
+            }
+
+            override fun onStopTrackingTouch(slider: MusicSlider) {
+                val startedOn = dragSongId
+                dragSongId = null
+                // Keyboard/TalkBack commits have no drag start and
+                // always apply to the current song.
+                if (startedOn == null || startedOn == playerViewModel.currentSong.id) {
+                    // Scrubbing to the start is positioning within
+                    // the same song, not a song change;
+                    // PlayerViewModel.seekTo marks manual seeks so
+                    // scrub-to-0 never runs the restart reveal,
+                    // from any position, playing or paused.
+                    playerViewModel.seekTo(slider.value.toLong())
+                }
+            }
+        })
+    }
+
+    private fun onUpdateSlider(progress: Long, total: Long) {
+        // Clamp instead of overflowing Int for media longer than
+        // ~24.8 days; a negative/unset duration collapses to 0.
+        val totalClamped = total.coerceIn(0L, Int.MAX_VALUE.toLong())
+        musicSlider?.valueTo = totalClamped.toInt()
+        musicSlider?.value = progress.coerceIn(0L, totalClamped).toInt()
+        songCurrentProgress?.text = progress.asReadableDuration()
+        songTotalTime?.text = if (Preferences.preferRemainingTime) {
+            (total - progress).coerceAtLeast(0L).asReadableDuration()
+        } else {
+            total.asReadableDuration()
+        }
+    }
+
+    protected open fun onCreatePlayerAnimator(): PlayerAnimator? = null
+
+    protected abstract fun onSongInfoChanged(currentSong: Song, nextSong: Song)
+
+    protected abstract fun onExtraInfoChanged(extraInfo: String?)
+
+    protected abstract fun onUpdatePlayPause(isPlaying: Boolean)
+
+    open fun onUpdateRepeatMode(repeatMode: Int) {
+        paintRepeatMode(repeatMode)
+    }
+
+    private fun paintRepeatMode(repeatMode: Int) {
+        val iconResource = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one_24dp
+            else -> R.drawable.ic_repeat_24dp
+        }
+        repeatButton?.let {
+            it.setIconResource(iconResource)
+            // Mid-reveal/tint toggle: the running tint animator
+            // retargets to the new toggle state every frame.
+            // Applying the final color here would snap the icon
+            // and then be overwritten by the animator, which used
+            // to land on the pre-toggle color. A new scheme gets
+            // its own animator, so never paint over a running one.
+            if (playerFragment?.isTintAnimationRunningFor(it) != true) {
+                val color = getPlaybackControlsColor(repeatMode != Player.REPEAT_MODE_OFF)
+                // 0 means no scheme yet; painting it would blank
+                // the icon. The scheme collector repaints on arrival.
+                if (color != 0) {
+                    it.applyColor(color, isIconButton = true)
+                }
+            }
+        }
+    }
+
+    open fun onUpdateShuffleMode(shuffleModeEnabled: Boolean) {
+        paintShuffleMode(shuffleModeEnabled)
+    }
+
+    private fun paintShuffleMode(shuffleModeEnabled: Boolean) {
+        shuffleButton?.let {
+            if (playerFragment?.isTintAnimationRunningFor(it) != true) {
+                val color = getPlaybackControlsColor(shuffleModeEnabled)
+                if (color != 0) {
+                    it.applyColor(color, isIconButton = true)
+                }
+            }
+        }
+    }
+
+    fun setMarquee(vararg textView: TextView?, marquee: Boolean) {
+        if (isShown) {
+            playerFragment?.setMarquee(textView = textView, marquee = marquee)
+        }
+    }
+
+    /**
+     * Called to notify that the player has been expanded.
+     */
+    // Peek keeps its controls (and slider) visible while collapsed;
+    // every other style's slider is offscreen then, so its wave
+    // redraw loop should not run.
+    private val isSliderVisible: Boolean
+        get() = isShown || Preferences.nowPlayingScreen == NowPlayingScreen.Peek
+
+    internal open fun onShow() {
+        isShown = true
+        musicSlider?.animateSquigglyProgress = playerViewModel.isPlaying
+        playerAnimator?.start()
+        setMarquee(songTitleView, songArtistView, songInfoView, marquee = true)
+    }
+
+    /**
+     * Called to notify that the player has been collapsed.
+     */
+    internal open fun onHide() {
+        // Stop the squiggly redraw loop while the panel is collapsed
+        // offscreen; onShow restores it from the playing state.
+        if (Preferences.nowPlayingScreen != NowPlayingScreen.Peek) {
+            musicSlider?.animateSquigglyProgress = false
+        }
+        playerAnimator?.prepare()
+        setMarquee(songTitleView, songArtistView, songInfoView, marquee = false)
+        isShown = false
+    }
+
+    abstract fun getTintTargets(scheme: PlayerColorScheme): List<PlayerTintTarget>
+
+    protected fun setViewAction(view: View, action: NowPlayingAction) =
+        playerFragment?.setViewAction(view, action)
+
+    protected fun getSongArtist(song: Song) =
+        playerFragment?.getSongArtist(song)
+
+    protected fun getNextSongInfo(nextSong: Song) =
+        playerFragment?.getNextSongInfo(nextSong)
+
+    protected fun isExtraInfoEnabled() =
+        playerFragment?.isExtraInfoEnabled() ?: false
+
+    protected fun getPlaybackControlsColor(
+        isEnabled: Boolean,
+        controlColor: Int = lastPlaybackControlsColor,
+        disabledControlColor: Int = lastDisabledPlaybackControlsColor
+    ) = if (isEnabled) controlColor else disabledControlColor
+
+    @CallSuper
+    protected open fun onControlAnimationStateChanged(isEnabled: Boolean) {
+        playerAnimator?.isEnabled = isEnabled
+    }
+
+    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+        if (view == null) return
+        when (key) {
+            ANIMATE_PLAYER_CONTROL -> {
+                isControlAnimationEnabled = sharedPreferences.getBoolean(key, true)
+                onControlAnimationStateChanged(isControlAnimationEnabled)
+            }
+            PROGRESS_BAR_STYLE, SQUIGGLY_SEEK_BAR -> {
+                // Reading progressBarStyle also migrates/honours a
+                // legacy-switch change from a backup restore.
+                musicSlider?.setProgressBarStyle(Preferences.progressBarStyle)
+                musicSlider?.animateSquigglyProgress =
+                    playerViewModel.isPlaying && isSliderVisible
+            }
+            ENABLE_SCROLLING_TEXT -> {
+                val marquee = sharedPreferences.getBoolean(key, false)
+                setMarquee(songTitleView, songArtistView, songInfoView, marquee = marquee)
+            }
+            DISPLAY_ALBUM_TITLE,
+            PREFER_ALBUM_ARTIST_NAME -> onSongInfoChanged(playerViewModel.currentSong, playerViewModel.nextSong)
+            DISPLAY_EXTRA_INFO,
+            NOW_PLAYING_EXTRA_INFO -> {
+                lifecycleScope.launch {
+                    val extraInfo = withContext(Dispatchers.IO) {
+                        playerViewModel.getExtraInfo(playerViewModel.currentSong)
+                    }
+                    onExtraInfoChanged(extraInfo)
+                }
+            }
+        }
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        // The next view must repaint from the replayed scheme even
+        // if it is the same instance this view last painted from.
+        lastPaintedScheme = null
+        Preferences.unregisterOnSharedPreferenceChangeListener(this)
+    }
+}
+
+class SkipButtonTouchHandler(
+    private val direction: Int,
+    private val callback: Callback
+) : OnTouchListener {
+
+    interface Callback {
+        fun onSkipButtonHold(direction: Int)
+        fun onSkipButtonTap(direction: Int)
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var isHolding = false
+    private var touchedViewRef: WeakReference<View>? = null
+    private var touchSlop: Int = -1
+
+    private val repeatRunnable = object : Runnable {
+        override fun run() {
+            val view = touchedViewRef?.get()
+            if (view != null && view.isEnabled) {
+                isHolding = true
+                callback.onSkipButtonHold(direction)
+                handler.postDelayed(this, SKIP_TRIGGER_NORMAL_INTERVAL_MILLIS)
+            } else {
+                cancel()
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouch(view: View, event: MotionEvent): Boolean {
+        if (touchSlop < 0) {
+            touchSlop = ViewConfiguration.get(view.context).scaledTouchSlop
+        }
+
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
+                touchedViewRef = WeakReference(view)
+                isHolding = false
+                view.isPressed = true
+                handler.postDelayed(repeatRunnable, SKIP_TRIGGER_INITIAL_INTERVAL_MILLIS)
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (!isPointInsideView(event.x, event.y, view)) {
+                    cancel()
+                }
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(repeatRunnable)
+                val wasPressed = view.isPressed
+                view.isPressed = false
+
+                if (event.action == MotionEvent.ACTION_UP && !isHolding && wasPressed) {
+                    if (isPointInsideView(event.x, event.y, view)) {
+                        callback.onSkipButtonTap(direction)
+                    }
+                }
+
+                touchedViewRef?.clear()
+                touchedViewRef = null
+                isHolding = false
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isPointInsideView(x: Float, y: Float, view: View): Boolean {
+        return x >= -touchSlop && x <= view.width + touchSlop &&
+                y >= -touchSlop && y <= view.height + touchSlop
+    }
+
+    private fun cancel() {
+        handler.removeCallbacks(repeatRunnable)
+        touchedViewRef?.get()?.isPressed = false
+        touchedViewRef = null
+        isHolding = false
+    }
+
+    companion object {
+        private const val SKIP_TRIGGER_INITIAL_INTERVAL_MILLIS = 1000L
+        private const val SKIP_TRIGGER_NORMAL_INTERVAL_MILLIS = 250L
+
+        const val DIRECTION_NEXT = 1
+        const val DIRECTION_PREVIOUS = 2
+    }
+}

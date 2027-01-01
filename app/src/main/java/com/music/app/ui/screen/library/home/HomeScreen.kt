@@ -1,0 +1,1614 @@
+/*
+ * Copyright (c) 2026 Christians Martínez Alvarado
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.music.app.ui.screen.library.home
+
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.preference.PreferenceManager
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.toBitmap
+import com.music.app.R
+import com.music.app.core.MediaEventBus
+import com.music.app.core.model.LibraryMargin
+import com.music.app.core.model.PaletteColor
+import com.music.app.core.model.player.PlayerColorScheme
+import com.music.app.core.palette.PaletteProcessor
+import com.music.app.data.model.Album
+import com.music.app.data.model.ContentType
+import com.music.app.data.model.Song
+import com.music.app.data.model.Suggestion
+import com.music.app.extensions.isNightMode
+import com.music.app.extensions.systemContrast
+import com.music.app.extensions.observeKeyAsState
+import com.music.app.extensions.resources.toReadableHighlightColor
+import com.music.app.ui.component.compose.BoomingMusicTopAppBar
+import com.music.app.ui.component.compose.EmptyView
+import com.music.app.ui.component.compose.menu.MenuDefaults
+import com.music.app.ui.component.compose.menu.MenuItem
+import com.music.app.ui.component.compose.menu.TopAppBarMenu
+import com.music.app.ui.component.compose.rememberTopAppBarScrollBehavior
+import com.music.app.ui.component.views.TopAppBarLayout
+import com.music.app.ui.screen.library.LibraryViewModel
+import com.music.app.ui.screen.player.PlayerViewModel
+import com.music.app.util.APPBAR_MODE
+import com.music.app.util.AppBarMode
+import com.music.app.util.NOW_PLAYING_SCREEN
+import com.music.app.util.Preferences
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinActivityViewModel
+import org.koin.compose.viewmodel.koinViewModel
+import kotlin.time.Duration.Companion.milliseconds
+
+sealed class HomeUiState {
+    data object Loading : HomeUiState()
+    data object Empty : HomeUiState()
+    data class Success(val suggestions: List<Suggestion>) : HomeUiState()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    onActionClick: (ContentType) -> Unit,
+    onShuffleClick: () -> Unit,
+    onSongItemClick: (List<Song>, Int) -> Unit,
+    onItemClick: (Any) -> Unit,
+    onPlayAlbumClick: (Album) -> Unit,
+    onOpenSuggestion: (Suggestion) -> Unit,
+    onSearchClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    scrollToTopTrigger: Boolean = false,
+    onScrollToTopDone: () -> Unit = {},
+    homeViewModel: HomeViewModel = koinViewModel(),
+    libraryViewModel: LibraryViewModel = koinActivityViewModel(),
+    playerViewModel: PlayerViewModel = koinActivityViewModel()
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+
+    val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val miniPlayerMargin by libraryViewModel.getMiniPlayerMargin().observeAsState(LibraryMargin(0))
+
+    val listState = rememberLazyListState()
+    val bottomContentPadding by remember {
+        derivedStateOf { with(density) { miniPlayerMargin.totalMargin.toDp() } + 16.dp }
+    }
+
+    val preferences = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    val headerMode by preferences.observeKeyAsState(APPBAR_MODE, TopAppBarLayout.AppBarMode.SIMPLE) {
+        if (preferences.getString(it, null) == AppBarMode.COMPACT) {
+            TopAppBarLayout.AppBarMode.SIMPLE
+        } else TopAppBarLayout.AppBarMode.COLLAPSING
+    }
+
+    // Home title color, this screen's own code (separate from
+    // the song lists / Search / Files / Queue / Mini Player on
+    // purpose, so a change here cannot break their indicator
+    // and vice versa). Same rule as the lists: Material You
+    // (and Enhanced) uses the Material You primary color,
+    // Vibrant (and Enhanced) uses the cover's vibrant seed colour,
+    // every other mode uses blue. It paints the current
+    // song's title in the Home song rows (Rediscover, and
+    // For you in landscape) and the current album's name in
+    // Listen now; paused keeps the color, like the lists.
+    val currentSong by playerViewModel.currentSongFlow.collectAsStateWithLifecycle()
+    val colorScheme by playerViewModel.colorSchemeFlow.collectAsStateWithLifecycle()
+    // Re-read the preferred mode when the now-playing style
+    // or its color mode changes in Settings, instead of
+    // keeping the old mode's title color until the next song
+    // change. Preferred mode comes from preferences, not the
+    // published scheme: right after a mode switch the scheme
+    // still carries the old mode and trusting it would flash
+    // the old mode's color.
+    val nowPlayingStyle = Preferences.nowPlayingScreen
+    // Own listener that never reads the stored value:
+    // observeKeyAsState would raw-getString these keys, which
+    // Preferences deliberately guards against wrong-typed
+    // values from hand-edited backups.
+    var preferenceChangeVersion by remember { mutableStateOf(0) }
+    DisposableEffect(preferences, nowPlayingStyle) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener {
+                _, key ->
+            if (key == NOW_PLAYING_SCREEN ||
+                key == Preferences.getNowPlayingColorSchemeKey(nowPlayingStyle)
+            ) {
+                preferenceChangeVersion++
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+    val preferredMode = remember(preferenceChangeVersion, nowPlayingStyle) {
+        Preferences.getNowPlayingColorSchemeMode(nowPlayingStyle)
+    }
+    // Backgrounds kept in cache keys so colors are not
+    // reused across surface/theme changes. Title colors
+    // themselves stay exact while readable (4.5:1).
+    val cardBackground = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
+    val albumBackground = 0xFF666666.toInt()
+    // Retained outside the composition (see the store at
+    // the bottom of this file): leaving and returning to
+    // Home, or rotating, used to drop every precomputed
+    // color and recompute the whole batch. Only colors and
+    // their keys are retained, never a Context or Song, and
+    // the cache stays capped by storeHomeHighlightColor.
+    val highlightColorCache = HomeHighlightColorStore.cache
+    // Bumped when a precomputed color lands in the cache above
+    // (a plain map write does not recompose), so a title
+    // showing the pending default color repaints with the
+    // real color right away.
+    var highlightCacheVersion by remember { mutableStateOf(0) }
+    // Cover edits (tag editor) arrive as a history list on
+    // the bus; the collector below evicts only the affected
+    // entries from the retained cache. This is the scheme
+    // instance that was current when an edit hit the
+    // current song/album: it was generated from the old
+    // cover, so while it is still the published scheme
+    // (identity check) its color must not repaint the
+    // title or be re-stored into the evicted cache — the
+    // pending default / recomputed color shows instead
+    // until a fresh scheme instance arrives.
+    val mediaEventBus: MediaEventBus = koinInject()
+    var staleScheme by remember {
+        mutableStateOf<PlayerColorScheme?>(null)
+    }
+    // In-flight precompute jobs by cache key, so stale
+    // ones (old mode, superseded suggestions) can be
+    // cancelled instead of queueing ahead of the colors
+    // about to be shown. Composition-scoped like before:
+    // leaving Home cancels the jobs, only the color cache
+    // above is retained.
+    val precomputeJobs = remember {
+        mutableMapOf<HomeHighlightCacheKey, Job>()
+    }
+    // Bookkeeping for priority promotion and cap refill
+    // (this screen's own copy): the song each job
+    // computes for, its launch order, whether it holds a
+    // semaphore permit already, and whether it launched
+    // with priority. The backlog holds cap-dropped
+    // targets in launch order so a finishing job can
+    // refill the freed slot instead of the tail waiting
+    // for the next suggestions/mode change. Plain
+    // remembered maps, written from effects and job
+    // completions on the main thread, never read during
+    // composition.
+    val precomputeTargets = remember {
+        mutableMapOf<HomeHighlightCacheKey, Song>()
+    }
+    val precomputeSequences = remember {
+        mutableMapOf<HomeHighlightCacheKey, Long>()
+    }
+    val runningPrecomputeJobs = remember {
+        mutableMapOf<HomeHighlightCacheKey, Job>()
+    }
+    val priorityPrecomputeKeys = remember {
+        mutableSetOf<HomeHighlightCacheKey>()
+    }
+    val precomputeBacklog = remember {
+        mutableMapOf<HomeHighlightCacheKey, Song>()
+    }
+    val nextPrecomputeSequence = remember { mutableStateOf(0L) }
+    val refillingPrecomputeBacklog = remember {
+        mutableStateOf(false)
+    }
+    // Palette extraction is CPU work; cap it so Home does not
+    // flood Dispatchers.Default on open.
+    val precomputeSemaphore = remember { Semaphore(3) }
+    val coroutineScope = rememberCoroutineScope()
+    val isLandscape = LocalConfiguration.current.orientation ==
+        Configuration.ORIENTATION_LANDSCAPE
+    val isNightMode = context.isNightMode
+    val songCacheKey = HomeHighlightCacheKey(
+        id = currentSong.id,
+        isAlbum = false,
+        mode = preferredMode,
+        background = cardBackground,
+        rawDateModified = currentSong.rawDateModified,
+        isNightMode = isNightMode,
+        systemContrast = context.systemContrast,
+        volumeName = currentSong.volumeName,
+        // MediaStore ids can collide across volumes; the
+        // file path keeps another volume's same-id song
+        // from hitting this color.
+        identity = currentSong.data,
+        albumId = currentSong.albumId
+    )
+    // Keyed by album, not song: any track of the album keeps
+    // the album name colored, and the precomputed color comes
+    // from the album's first track (the one the play button
+    // starts), whose cover is the album cover. No
+    // rawDateModified here, or later tracks would never hit
+    // the precomputed entry.
+    val albumCacheKey = HomeHighlightCacheKey(
+        id = currentSong.albumId,
+        isAlbum = true,
+        mode = preferredMode,
+        background = albumBackground,
+        rawDateModified = 0L,
+        isNightMode = isNightMode,
+        systemContrast = context.systemContrast,
+        volumeName = currentSong.volumeName,
+        // Album identity is the volume the computing
+        // track lives on (same album id, other volume =
+        // different album).
+        identity = currentSong.volumeName.orEmpty()
+    )
+    val hasCurrentSong = currentSong.id != -1L
+    // Latest current keys, for precompute jobs that finish
+    // after the song/mode has already moved on.
+    val latestSongCacheKey by rememberUpdatedState(songCacheKey)
+    val latestAlbumCacheKey by rememberUpdatedState(albumCacheKey)
+    // Latest values for the cover-edit collector below,
+    // which runs for the whole composition and must act
+    // on the song/mode/background current when an edit
+    // lands, not the ones captured at first composition.
+    val latestCurrentSong by rememberUpdatedState(currentSong)
+    val latestColorScheme by rememberUpdatedState(colorScheme)
+    val latestPreferredMode by rememberUpdatedState(preferredMode)
+    val latestCardBackground by rememberUpdatedState(cardBackground)
+    val latestIsLandscape by rememberUpdatedState(isLandscape)
+    val latestIsNightMode by rememberUpdatedState(isNightMode)
+    // Stale-scheme guard (see staleScheme above): only in
+    // theme modes — blue modes resolve to exact blue
+    // without reading the scheme, so they never pend.
+    val schemeIsStale = staleScheme != null &&
+        colorScheme === staleScheme &&
+        (preferredMode == PlayerColorScheme.Mode.MaterialYou ||
+            preferredMode ==
+            PlayerColorScheme.Mode.MaterialYouEnhanced ||
+            preferredMode == PlayerColorScheme.Mode.VibrantColor ||
+            preferredMode ==
+            PlayerColorScheme.Mode.VibrantColorEnhanced)
+    remember(
+        songCacheKey, albumCacheKey, currentSong.albumId,
+        currentSong.volumeName, nowPlayingStyle,
+        context.systemContrast
+    ) {
+        if (hasCurrentSong) {
+            restorePersistedHomeTitleColors(
+                context, currentSong, songCacheKey,
+                albumCacheKey, preferredMode,
+                cardBackground, albumBackground,
+                highlightColorCache
+            )
+        }
+        true
+    }
+    val resolvedSongColor = if (hasCurrentSong && !schemeIsStale) {
+        resolveHomeHighlightColor(
+            colorScheme, currentSong, preferredMode, cardBackground
+        )
+    } else {
+        null
+    }
+    val resolvedAlbumColor = if (hasCurrentSong && !schemeIsStale) {
+        resolveHomeHighlightColor(
+            colorScheme, currentSong, preferredMode, albumBackground
+        )
+    } else {
+        null
+    }
+    LaunchedEffect(
+        songCacheKey, albumCacheKey, resolvedSongColor, resolvedAlbumColor
+    ) {
+        if (colorScheme.mode == preferredMode &&
+            colorScheme.songId == currentSong.id &&
+            colorScheme.songDataPath == currentSong.data &&
+            colorScheme.songVolumeName ==
+            currentSong.volumeName
+        ) {
+            val protectedKeys = setOf(songCacheKey, albumCacheKey)
+            resolvedSongColor?.let {
+                storeHomeHighlightColor(
+                    highlightColorCache, songCacheKey, it, protectedKeys
+                )
+            }
+            resolvedAlbumColor?.let {
+                storeHomeHighlightColor(
+                    highlightColorCache, albumCacheKey, it, protectedKeys
+                )
+            }
+            if (resolvedSongColor != null &&
+                resolvedAlbumColor != null
+            ) {
+                savePersistedHomeTitleColors(
+                    context, currentSong, preferredMode,
+                    cardBackground, albumBackground,
+                    resolvedSongColor, resolvedAlbumColor
+                )
+            }
+        }
+    }
+    // Null = pending: in Material You / Vibrant (and Enhanced)
+    // modes, while the new song's scheme is still being
+    // generated and no cached/precomputed color is ready, the
+    // title keeps its default color instead of painting blue
+    // and then jumping to the real color — the blue blink.
+    // Blue is only the final color in the other modes
+    // (resolve returns it directly), where it needs no
+    // preload and cannot blink. Never the previous song's
+    // color (the overlap). The real color replaces the
+    // default as soon as the scheme for this song arrives.
+    val songTitleColor = if (hasCurrentSong) {
+        // Read the version so precompute completion recomposes.
+        highlightCacheVersion
+        resolvedSongColor
+            ?: homeHighlightColorFromCache(
+                highlightColorCache, songCacheKey
+            )
+    } else {
+        null
+    }
+    val albumTitleColor = if (hasCurrentSong) {
+        highlightCacheVersion
+        resolvedAlbumColor
+            ?: homeHighlightColorFromCache(
+                highlightColorCache, albumCacheKey
+            )
+    } else {
+        null
+    }
+    // Cancel precompute jobs that are no longer wanted
+    // (old mode, superseded suggestions): left running,
+    // they hold semaphore permits and queue ahead of the
+    // current song/album color. This screen's own copy,
+    // like the rest of its indicator code.
+    fun cancelStaleHomePrecomputeJobs(
+        isStale: (HomeHighlightCacheKey) -> Boolean
+    ) {
+        val staleKeys = precomputeJobs.keys.filter(isStale)
+        for (key in staleKeys) {
+            precomputeJobs.remove(key)?.cancel()
+            precomputeTargets.remove(key)
+            precomputeSequences.remove(key)
+            runningPrecomputeJobs.remove(key)
+            priorityPrecomputeKeys.remove(key)
+        }
+        // Cap-dropped targets go stale on the same axis:
+        // refilling one after a mode/suggestions change
+        // would compute a color nobody is about to show.
+        precomputeBacklog.keys.filter(isStale).forEach {
+            precomputeBacklog.remove(it)
+        }
+    }
+    // One precompute job: deduped by cache key, capped by
+    // the semaphore, best-effort. Completion only recomposes
+    // Home when the landed color is the one currently on
+    // screen; other items read the cache when they become
+    // current (the song flow recomposes then), so bumping
+    // for every item would recompose all of Home dozens of
+    // times during the first precompute batch.
+    fun launchHomePrecompute(
+        song: Song,
+        cacheKey: HomeHighlightCacheKey,
+        priority: Boolean = false
+    ) {
+        val coverEpoch = Preferences.coverColorEpoch
+        if (song.id == -1L) {
+            return
+        }
+        if (cacheKey in highlightColorCache) {
+            precomputeBacklog.remove(cacheKey)
+            return
+        }
+        if (cacheKey in precomputeJobs) {
+            // Already queued from an earlier batch:
+            // dedupe alone would keep its old FIFO
+            // position in the semaphore queue, behind
+            // every waiter launched before it. A priority
+            // request (current song/album) promotes it
+            // instead: cancel every still-queued
+            // non-priority waiter (ahead of it and behind
+            // it, or the relaunched job would queue behind
+            // the ones that were behind), relaunch it
+            // first, then relaunch the displaced waiters
+            // in their original order. Jobs already
+            // holding a permit, and the other priority job
+            // (song vs album), are never touched. After
+            // promotion it is the earliest queued
+            // non-priority waiter, so repeat batches do
+            // not promote (and churn) again.
+            if (!priority || cacheKey in runningPrecomputeJobs) {
+                return
+            }
+            val sequence = precomputeSequences[cacheKey] ?: return
+            val queuedKeys = precomputeJobs.keys.filter { key ->
+                key != cacheKey &&
+                    key !in runningPrecomputeJobs &&
+                    key !in priorityPrecomputeKeys
+            }
+            if (queuedKeys.none {
+                    (precomputeSequences[it] ?: Long.MAX_VALUE) <
+                        sequence
+                }
+            ) {
+                return
+            }
+            val displaced = queuedKeys
+                .sortedBy {
+                    precomputeSequences[it] ?: Long.MAX_VALUE
+                }
+                .mapNotNull { key ->
+                    precomputeTargets[key]?.let { key to it }
+                }
+            for (key in queuedKeys + cacheKey) {
+                precomputeJobs.remove(key)?.cancel()
+                precomputeTargets.remove(key)
+                precomputeSequences.remove(key)
+                priorityPrecomputeKeys.remove(key)
+            }
+            // Displaced waiters that hit the cap on
+            // relaunch belong ahead of the older
+            // cap-dropped backlog.
+            val olderBacklog = precomputeBacklog.toMap()
+            precomputeBacklog.clear()
+            launchHomePrecompute(song, cacheKey, priority = true)
+            for ((displacedKey, displacedSong) in displaced) {
+                launchHomePrecompute(displacedSong, displacedKey)
+            }
+            for ((key, backlogSong) in olderBacklog) {
+                if (key !in precomputeBacklog) {
+                    precomputeBacklog[key] = backlogSong
+                }
+            }
+            return
+        }
+        // Bound the queue, not just the concurrency: the
+        // semaphore caps running jobs, but a whole Home
+        // batch (dozens of items) could queue as waiters
+        // behind it, and a superseded batch queued ahead
+        // of the next one. The current song/album launch
+        // with priority so the cap can never block the
+        // color that is on screen; stale cancellation in
+        // the effects below keeps the total bounded.
+        // Dropped targets wait in the backlog and refill
+        // as jobs finish, instead of needing the next
+        // suggestions/mode change.
+        if (!priority &&
+            precomputeJobs.size >= HOME_PRECOMPUTE_MAX_JOBS
+        ) {
+            if (cacheKey !in precomputeBacklog) {
+                precomputeBacklog[cacheKey] = song
+            }
+            return
+        }
+        precomputeBacklog.remove(cacheKey)
+        // LAZY + assign-then-start, with completion cleanup:
+        // a job cancelled before its body dispatched never
+        // runs a finally, and its dedupe entry would block
+        // that color for the rest of this composition.
+        val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val color = precomputeSemaphore.withPermit {
+                    // Permit held from here: promotion must
+                    // not cancel this job as a mere waiter.
+                    runningPrecomputeJobs[cacheKey] =
+                        currentCoroutineContext()[Job]!!
+                    try {
+                        computeHomeHighlightColor(
+                            context, song,
+                            cacheKey.mode, cacheKey.background
+                        )
+                    } finally {
+                        if (runningPrecomputeJobs[cacheKey] ===
+                            currentCoroutineContext()[Job]
+                        ) {
+                            runningPrecomputeJobs.remove(cacheKey)
+                        }
+                    }
+                }
+                // Cancelled while palette work was blocking
+                // (stale mode/suggestions, or Home left): do
+                // not cache or repaint from a superseded job.
+                ensureActive()
+                if (Preferences.wasCoverEditedSince(
+                        coverEpoch, song.id, song.albumId,
+                        song.volumeName
+                    )
+                ) {
+                    return@launch
+                }
+                if (color != null) {
+                    storeHomeHighlightColor(
+                        highlightColorCache, cacheKey, color,
+                        protectedKeys = setOf(
+                            latestSongCacheKey, latestAlbumCacheKey
+                        )
+                    )
+                    if (cacheKey == latestSongCacheKey ||
+                        cacheKey == latestAlbumCacheKey
+                    ) {
+                        val songColor = homeHighlightColorFromCache(
+                            highlightColorCache, latestSongCacheKey
+                        )
+                        val albumColor =
+                            homeHighlightColorFromCache(
+                                highlightColorCache,
+                                latestAlbumCacheKey
+                            )
+                        if (songColor != null &&
+                            albumColor != null
+                        ) {
+                            savePersistedHomeTitleColors(
+                                context, latestCurrentSong,
+                                latestPreferredMode,
+                                latestCardBackground,
+                                albumBackground,
+                                songColor, albumColor, coverEpoch
+                            )
+                        }
+                        highlightCacheVersion++
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // Best-effort: the pending default color
+                // and the scheme color still apply.
+            }
+        }
+        precomputeJobs[cacheKey] = job
+        precomputeTargets[cacheKey] = song
+        precomputeSequences[cacheKey] = nextPrecomputeSequence.value++
+        if (priority) {
+            priorityPrecomputeKeys.add(cacheKey)
+        }
+        job.invokeOnCompletion {
+            // Identity-checked: a cancelled old job must not
+            // drop a newer job's dedupe entry. Then refill
+            // the freed cap slot from the backlog: launch
+            // the oldest cap-dropped targets that are
+            // still wanted (stale ones were pruned by the
+            // batch/mode change that superseded them),
+            // instead of the tail waiting for the next
+            // suggestions/mode change. Only cap-dropped
+            // targets ever enter the backlog, so a color
+            // that computed to null or failed is not
+            // retried here and refill cannot loop.
+            if (precomputeJobs[cacheKey] === job) {
+                precomputeJobs.remove(cacheKey)
+                precomputeTargets.remove(cacheKey)
+                precomputeSequences.remove(cacheKey)
+                priorityPrecomputeKeys.remove(cacheKey)
+            }
+            if (!refillingPrecomputeBacklog.value &&
+                coroutineScope.isActive
+            ) {
+                refillingPrecomputeBacklog.value = true
+                try {
+                    while (precomputeJobs.size <
+                        HOME_PRECOMPUTE_MAX_JOBS &&
+                        precomputeBacklog.isNotEmpty()
+                    ) {
+                        val (backlogKey, backlogSong) =
+                            precomputeBacklog.entries.first()
+                        precomputeBacklog.remove(backlogKey)
+                        if (backlogKey in highlightColorCache ||
+                            backlogKey in precomputeJobs
+                        ) {
+                            continue
+                        }
+                        launchHomePrecompute(
+                            backlogSong, backlogKey
+                        )
+                    }
+                } finally {
+                    refillingPrecomputeBacklog.value = false
+                }
+            }
+        }
+        job.start()
+    }
+    // Mode switch (or first composition) with a song already
+    // current: precompute its Home colors in the new mode,
+    // like Mini Player does, instead of showing the
+    // pending default until the regenerated scheme
+    // arrives. Keyed by
+    // mode/background only, not by song: per-song-change
+    // precompute would run even while Home is not the
+    // visible tab, and Home items are already precomputed
+    // below.
+    LaunchedEffect(preferredMode, cardBackground, isNightMode) {
+        if (preferredMode != PlayerColorScheme.Mode.MaterialYou &&
+            preferredMode != PlayerColorScheme.Mode.MaterialYouEnhanced &&
+            preferredMode != PlayerColorScheme.Mode.VibrantColor &&
+            preferredMode != PlayerColorScheme.Mode.VibrantColorEnhanced
+        ) {
+            // Blue modes need no precompute: drop any
+            // theme-mode jobs still queued from before.
+            cancelStaleHomePrecomputeJobs { true }
+            return@LaunchedEffect
+        }
+        // Mode/background/night switch: cancel the old
+        // jobs right away, before launching the current
+        // song/album below, so the new mode's on-screen
+        // color is not stuck behind the stale queue. Album
+        // colors use a constant background key, so only song-row
+        // jobs go stale on a card-background change.
+        cancelStaleHomePrecomputeJobs { key ->
+            key.mode != preferredMode ||
+                key.isNightMode != isNightMode ||
+                (!key.isAlbum && key.background != cardBackground)
+        }
+        if (hasCurrentSong) {
+            launchHomePrecompute(currentSong, songCacheKey, priority = true)
+            if (currentSong.albumId != -1L) {
+                launchHomePrecompute(currentSong, albumCacheKey, priority = true)
+            }
+        }
+    }
+    // Precompute the real title color for the Home items
+    // that can show one (Listen now albums, Rediscover
+    // songs, For you songs in landscape) before any of them
+    // is tapped. Without this, a first-time song paints
+    // the default color while its scheme generates and
+    // then jumps to the real color. Separate code in this
+    // screen on purpose, same
+    // as each list adapter keeps its own.
+    val suggestions = (uiState as? HomeUiState.Success)?.suggestions.orEmpty()
+    val homeSystemContrast = context.systemContrast
+    LaunchedEffect(
+        suggestions, preferredMode, cardBackground, isLandscape,
+        isNightMode, homeSystemContrast
+    ) {
+        // Other modes paint exact blue as their final color,
+        // so there is nothing to precompute for them.
+        if (preferredMode != PlayerColorScheme.Mode.MaterialYou &&
+            preferredMode != PlayerColorScheme.Mode.MaterialYouEnhanced &&
+            preferredMode != PlayerColorScheme.Mode.VibrantColor &&
+            preferredMode != PlayerColorScheme.Mode.VibrantColorEnhanced
+        ) {
+            cancelStaleHomePrecomputeJobs { true }
+            return@LaunchedEffect
+        }
+        if (suggestions.isEmpty()) {
+            // Transient empty (a loading refresh between
+            // two real batches): do not cancel the
+            // in-flight batch or prune its backlog, or
+            // every refresh would throw away queued work
+            // and recompute it when the same suggestions
+            // return. A genuinely new batch below still
+            // cancels whatever it supersedes. The current
+            // song/album priority launch still happens
+            // right away.
+            if (hasCurrentSong) {
+                launchHomePrecompute(
+                    currentSong, songCacheKey, priority = true
+                )
+                if (currentSong.albumId != -1L) {
+                    launchHomePrecompute(
+                        currentSong, albumCacheKey, priority = true
+                    )
+                }
+            }
+            return@LaunchedEffect
+        }
+        // Let Home settle first instead of competing with the
+        // first composition / cover loads.
+        delay(150.milliseconds)
+        val sectionTargets =
+            mutableListOf<List<Pair<Song, HomeHighlightCacheKey>>>()
+        for (suggestion in suggestions) {
+            val section = mutableListOf<Pair<Song, HomeHighlightCacheKey>>()
+            when (suggestion.type) {
+                ContentType.TopAlbums,
+                ContentType.RecentAlbums -> {
+                    for (album in suggestion.items.filterIsInstance<Album>()) {
+                        if (album.id == -1L) continue
+                        // The play button starts the first
+                        // sorted track, so its color is the one
+                        // needed on tap.
+                        val firstSong = album.sortedSongs.firstOrNull()
+                            ?: continue
+                        section.add(
+                            firstSong to HomeHighlightCacheKey(
+                                id = album.id,
+                                isAlbum = true,
+                                mode = preferredMode,
+                                background = albumBackground,
+                                rawDateModified = 0L,
+                                isNightMode = isNightMode,
+                                systemContrast = context.systemContrast,
+                                volumeName = firstSong.volumeName,
+                                identity = firstSong.volumeName.orEmpty()
+                            )
+                        )
+                    }
+                }
+
+                ContentType.NotRecentlyPlayed -> {
+                    for (song in suggestion.items.filterIsInstance<Song>()) {
+                        section.add(
+                            song to HomeHighlightCacheKey(
+                                id = song.id,
+                                isAlbum = false,
+                                mode = preferredMode,
+                                background = cardBackground,
+                                rawDateModified = song.rawDateModified,
+                                isNightMode = isNightMode,
+                                systemContrast = context.systemContrast,
+                                volumeName = song.volumeName,
+                                identity = song.data,
+                                albumId = song.albumId
+                            )
+                        )
+                    }
+                }
+
+                ContentType.TopTracks,
+                ContentType.Favorites -> {
+                    // Portrait For you tiles show no title, so
+                    // only the landscape grid needs colors.
+                    if (isLandscape) {
+                        for (song in suggestion.items.filterIsInstance<Song>()) {
+                            section.add(
+                                song to HomeHighlightCacheKey(
+                                    id = song.id,
+                                    isAlbum = false,
+                                    mode = preferredMode,
+                                    background = cardBackground,
+                                    rawDateModified = song.rawDateModified,
+                                    isNightMode = isNightMode,
+                                    systemContrast = context.systemContrast,
+                                    volumeName = song.volumeName,
+                                    identity = song.data
+                                )
+                            )
+                        }
+                    }
+                }
+
+                else -> {}
+            }
+            sectionTargets.add(section)
+        }
+        // Interleave the sections so the first (visible) items
+        // of each section precompute before the off-screen
+        // tail of any one section: tapping a visible Rediscover
+        // song right after opening Home must not queue behind
+        // every Listen now album in the semaphore.
+        val targets = mutableListOf<Pair<Song, HomeHighlightCacheKey>>()
+        // Current song/album first: their colors are the
+        // ones on screen, ahead of every section item.
+        if (hasCurrentSong) {
+            targets.add(currentSong to songCacheKey)
+            if (currentSong.albumId != -1L) {
+                targets.add(currentSong to albumCacheKey)
+            }
+        }
+        val maxSectionSize = sectionTargets.maxOfOrNull { it.size } ?: 0
+        for (index in 0 until maxSectionSize) {
+            for (section in sectionTargets) {
+                section.getOrNull(index)?.let { targets.add(it) }
+            }
+        }
+        val distinctTargets = targets.distinctBy { it.second }
+        // Visible-first Home items for the Mini Player's own
+        // instant-color precompute (see MediaEventBus).
+        // Publish past the first screenful too: scrolling
+        // Home brings later suggestion songs into view, and
+        // tapping one must paint instantly like the first
+        // items. Capped at the Mini cache's 128-entry LRU
+        // size so a long suggestion tail cannot flood it;
+        // the interleaved order keeps visible items first.
+        // Home's own title-color precompute below already
+        // covers every distinct target in its separate
+        // cache, so title text past item 32 is instant too.
+        mediaEventBus.postVisibleSongsForMiniPlayer(
+            MediaEventBus.VisibleSongsScreen.Home,
+            distinctTargets.map { it.first }
+                .distinctBy { Triple(it.id, it.data, it.volumeName) }
+                .take(128)
+        )
+        // Cancel jobs this batch supersedes (suggestions
+        // or orientation changed) instead of letting them
+        // run ahead of this batch in the semaphore queue.
+        val desiredKeys = distinctTargets.map { it.second }.toSet()
+        cancelStaleHomePrecomputeJobs { it !in desiredKeys }
+        for ((song, cacheKey) in distinctTargets) {
+            launchHomePrecompute(
+                song, cacheKey,
+                priority = cacheKey == songCacheKey ||
+                    cacheKey == albumCacheKey
+            )
+        }
+    }
+
+    // Cover-edit eviction, Home's own copy: the tag editor
+    // posts each in-place cover edit to the bus history.
+    // Only entries for the edited songs/albums are evicted
+    // from the retained cache (never a clear-all, which
+    // would blink every Home title back to pending), their
+    // in-flight precompute jobs are cancelled so a job
+    // started from the old cover cannot re-store its
+    // color, and only the affected current/suggestion
+    // colors are recomputed. lastSeen lives in the
+    // retained store, so an edit made while Home is away
+    // is handled on return and handled edits are not
+    // replayed on re-entry.
+    DisposableEffect(mediaEventBus) {
+        onDispose {
+            mediaEventBus.clearVisibleSongsForMiniPlayer(
+                MediaEventBus.VisibleSongsScreen.Home
+            )
+        }
+    }
+    val latestSuggestions by rememberUpdatedState(suggestions)
+    LaunchedEffect(mediaEventBus) {
+        mediaEventBus.coverArtChange.collect { history ->
+            if (HomeHighlightColorStore
+                    .lastSeenCoverArtVersion < 0L
+            ) {
+                // Seed on first emission only (bus
+                // contract): a fresh store has an empty
+                // cache and loads current art anyway.
+                // Later collectors keep the retained
+                // version, so edits made while Home was
+                // away are still processed below.
+                HomeHighlightColorStore.lastSeenCoverArtVersion =
+                    history.lastOrNull()?.version ?: 0L
+                return@collect
+            }
+            val unseen = history.filter {
+                it.version >
+                    HomeHighlightColorStore.lastSeenCoverArtVersion
+            }
+            if (unseen.isEmpty()) {
+                return@collect
+            }
+            HomeHighlightColorStore.lastSeenCoverArtVersion =
+                unseen.maxOf { it.version }
+            val affectedSongIds = unseen
+                .flatMap { it.songIds }.toSet()
+            val affectedAlbumIds = unseen
+                .flatMap { it.albumIds }.toSet()
+            clearPersistedHomeTitleColorsForCoverEdit(
+                affectedSongIds, affectedAlbumIds
+            )
+            if (affectedSongIds.isEmpty() &&
+                affectedAlbumIds.isEmpty()
+            ) {
+                return@collect
+            }
+            fun isAffected(key: HomeHighlightCacheKey): Boolean {
+                return if (key.isAlbum) {
+                    key.id in affectedAlbumIds
+                } else {
+                    key.id in affectedSongIds ||
+                        (key.albumId != -1L &&
+                            key.albumId in affectedAlbumIds)
+                }
+            }
+            highlightColorCache.keys.filter { isAffected(it) }
+                .forEach { highlightColorCache.remove(it) }
+            cancelStaleHomePrecomputeJobs { isAffected(it) }
+            val song = latestCurrentSong
+            if (song.id != -1L &&
+                (song.id in affectedSongIds ||
+                    song.albumId in affectedAlbumIds)
+            ) {
+                staleScheme = latestColorScheme
+            }
+            // Eviction is a plain map write; bump so a
+            // title showing the evicted color repaints
+            // (pending default, never the stale color).
+            highlightCacheVersion++
+            val mode = latestPreferredMode
+            if (mode != PlayerColorScheme.Mode.MaterialYou &&
+                mode != PlayerColorScheme.Mode.MaterialYouEnhanced &&
+                mode != PlayerColorScheme.Mode.VibrantColor &&
+                mode != PlayerColorScheme.Mode.VibrantColorEnhanced
+            ) {
+                // Blue modes paint exact blue; nothing to
+                // recompute.
+                return@collect
+            }
+            // Recompute affected colors only: current
+            // song/album first (priority, they are on
+            // screen), then affected suggestion items.
+            if (song.id != -1L) {
+                // Either side affected also relaunches the
+                // other current color: the stale-scheme
+                // guard pends both titles, and a launch for
+                // a key that was not evicted is a no-op
+                // while its cached color remains.
+                val currentAffected = song.id in affectedSongIds ||
+                    song.albumId in affectedAlbumIds
+                if (currentAffected) {
+                    launchHomePrecompute(
+                        song, latestSongCacheKey, priority = true
+                    )
+                    if (song.albumId != -1L) {
+                        launchHomePrecompute(
+                            song, latestAlbumCacheKey,
+                            priority = true
+                        )
+                    }
+                }
+            }
+            val targets =
+                mutableListOf<Pair<Song, HomeHighlightCacheKey>>()
+            for (suggestion in latestSuggestions) {
+                when (suggestion.type) {
+                    ContentType.TopAlbums,
+                    ContentType.RecentAlbums -> {
+                        for (album in suggestion.items
+                            .filterIsInstance<Album>()) {
+                            if (album.id !in affectedAlbumIds) {
+                                continue
+                            }
+                            val firstSong = album.sortedSongs
+                                .firstOrNull() ?: continue
+                            targets.add(
+                                firstSong to HomeHighlightCacheKey(
+                                    id = album.id,
+                                    isAlbum = true,
+                                    mode = mode,
+                                    background = albumBackground,
+                                    rawDateModified = 0L,
+                                    isNightMode = latestIsNightMode,
+                                    systemContrast = context.systemContrast,
+                                    volumeName = firstSong.volumeName,
+                                    identity = firstSong.volumeName
+                                        .orEmpty()
+                                )
+                            )
+                        }
+                    }
+
+                    ContentType.NotRecentlyPlayed -> {
+                        for (item in suggestion.items
+                            .filterIsInstance<Song>()) {
+                            if (item.id !in affectedSongIds) {
+                                continue
+                            }
+                            targets.add(
+                                item to HomeHighlightCacheKey(
+                                    id = item.id,
+                                    isAlbum = false,
+                                    mode = mode,
+                                    background = latestCardBackground,
+                                    rawDateModified =
+                                        item.rawDateModified,
+                                    isNightMode = latestIsNightMode,
+                                    systemContrast = context.systemContrast,
+                                    volumeName = item.volumeName,
+                                    identity = item.data,
+                                        albumId = item.albumId
+                                )
+                            )
+                        }
+                    }
+
+                    ContentType.TopTracks,
+                    ContentType.Favorites -> {
+                        if (latestIsLandscape) {
+                            for (item in suggestion.items
+                                .filterIsInstance<Song>()) {
+                                if (item.id !in affectedSongIds) {
+                                    continue
+                                }
+                                targets.add(
+                                    item to HomeHighlightCacheKey(
+                                        id = item.id,
+                                        isAlbum = false,
+                                        mode = mode,
+                                        background =
+                                            latestCardBackground,
+                                        rawDateModified =
+                                            item.rawDateModified,
+                                        isNightMode =
+                                            latestIsNightMode,
+                                        systemContrast =
+                                            context.systemContrast,
+                                        volumeName = item.volumeName,
+                                        identity = item.data,
+                                        albumId = item.albumId
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {}
+                }
+            }
+            for ((targetSong, cacheKey) in
+                targets.distinctBy { it.second }) {
+                launchHomePrecompute(targetSong, cacheKey)
+            }
+        }
+    }
+
+    val scrollingBehavior = rememberTopAppBarScrollBehavior(headerMode)
+
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger) {
+            listState.animateScrollToItem(0)
+            onScrollToTopDone()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            BoomingMusicTopAppBar(
+                title = {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(
+                                style = SpanStyle(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            ) { append("Music") }
+                        }
+                    )
+                },
+                actions = {
+                    TopAppBarMenu(
+                        items = listOf(
+                            MenuItem.Button.Action(
+                                icon = painterResource(R.drawable.ic_search_24dp),
+                                text = stringResource(R.string.search_label),
+                                onClick = onSearchClick
+                            ),
+                            MenuItem.Button.Action(
+                                icon = painterResource(R.drawable.ic_settings_24dp),
+                                text = stringResource(R.string.settings_title),
+                                onClick = onSettingsClick
+                            )
+                        ),
+                        colors = MenuDefaults.topAppBarMenuColors(
+                            actionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    )
+                },
+                headerMode = headerMode,
+                scrollBehavior = scrollingBehavior,
+                contentPadding = PaddingValues(end = 8.dp)
+            )
+        },
+        // workaround: legacy View-based UI insets are conflicting with Compose's
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets
+            .only(WindowInsetsSides.Vertical + WindowInsetsSides.Right),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollingBehavior.nestedScrollConnection)
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            when(val currentState = uiState) {
+                is HomeUiState.Loading -> {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                }
+
+                is HomeUiState.Empty -> {
+                    EmptyView(
+                        icon = painterResource(R.drawable.ic_library_music_24dp),
+                        title = stringResource(R.string.home_empty_title),
+                        subtitle = stringResource(R.string.home_empty_subtitle),
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+
+                is HomeUiState.Success -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = bottomContentPadding)
+                    ) {
+                        item { HomeTopActions(onActionClick = onActionClick) }
+                        items(currentState.suggestions) { suggestion ->
+                            SuggestionSection(
+                                suggestion = suggestion,
+                                currentSongId = if (hasCurrentSong) {
+                                    currentSong.id
+                                } else {
+                                    Long.MIN_VALUE
+                                },
+                                currentSongData = if (hasCurrentSong) {
+                                    currentSong.data
+                                } else {
+                                    ""
+                                },
+                                // An unindexed song has albumId
+                                // -1; never let it match an
+                                // album row.
+                                currentAlbumId = if (hasCurrentSong &&
+                                    currentSong.albumId != -1L
+                                ) {
+                                    currentSong.albumId
+                                } else {
+                                    Long.MIN_VALUE
+                                },
+                                songTitleColor = songTitleColor,
+                                albumTitleColor = albumTitleColor,
+                                onSongItemClick = onSongItemClick,
+                                onItemClick = onItemClick,
+                                onPlayAlbumClick = onPlayAlbumClick,
+                                onShuffleClick = onShuffleClick,
+                                onOpenClick = { onOpenSuggestion(suggestion) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+// Home title color helpers. Kept separate in this file, like
+// each list adapter / Queue / Mini Player keeps its own: the
+// shared controller that briefly replaced the Songs logic
+// broke the Songs indicator while Search and Queue kept
+// working.
+
+// Blue (#55B7FE), same as the song lists: final in other
+// modes / unusable scheme, never the pending interim.
+private const val HOME_FALLBACK_BLUE = 0xFF55B7FE.toInt()
+private const val HOME_HIGHLIGHT_CACHE_MAX = 128
+private const val HOME_PRECOMPUTE_COVER_SIZE = 256
+// Cap on queued+running Home precompute jobs (the
+// semaphore separately caps concurrency at 3). Sized to
+// cover a full landscape Home batch; the current
+// song/album launch with priority and are never blocked
+// by it, so the cap only drops the off-screen tail of an
+// oversized batch.
+private const val HOME_PRECOMPUTE_MAX_JOBS = 48
+
+private data class HomeHighlightCacheKey(
+    val id: Long,
+    val isAlbum: Boolean,
+    val mode: PlayerColorScheme.Mode,
+    val background: Int,
+    val rawDateModified: Long,
+    val isNightMode: Boolean,
+    val systemContrast: Float,
+    val volumeName: String?,
+    // Identity beyond the id, which can collide across
+    // volumes: song entries carry the song's data (file
+    // path), album entries the computing track's
+    // volumeName (or empty when unknown).
+    val identity: String,
+    // Song entries: owning album, so a cover edit evicts
+    // cached album mates and an album move cannot reuse
+    // the old album's color. Album entries keep -1.
+    val albumId: Long = -1L
+)
+
+// Home's retained highlight-color cache, kept in this
+// file like the rest of Home's own indicator code. It
+// survives leaving/returning to Home and rotation, so
+// the batch is not recomputed on every visit. It holds
+// only Int colors keyed by song/album id, mode,
+// background and night mode — no Context, Activity, View
+// or Song — and storeHomeHighlightColor caps it at
+// HOME_HIGHLIGHT_CACHE_MAX entries, so it cannot leak or
+// grow without bound. Precompute jobs themselves stay
+// composition-scoped and are cancelled on leaving Home;
+// only finished colors are retained. All access is from
+// the main thread (composition, effects, and job
+// completions in the composition scope).
+private object HomeHighlightColorStore {
+    val cache = mutableMapOf<HomeHighlightCacheKey, Int>()
+    // Last cover-edit version already evicted from the
+    // retained cache above. Retained with the cache: an
+    // edit made while Home is away is still unseen on
+    // return (its version is newer), while edits already
+    // handled do not evict/recompute again on re-entry.
+    // -1 = never seeded: the first collector seeds it
+    // from the newest history entry (the cache is still
+    // empty then, nothing to evict).
+    var lastSeenCoverArtVersion: Long = -1L
+}
+
+// Home own LRU cache access: a color that is actually used
+// becomes most-recent, so frequently shown Home colors are
+// not evicted while stale entries remain.
+private fun homeHighlightColorFromCache(
+    cache: MutableMap<HomeHighlightCacheKey, Int>,
+    cacheKey: HomeHighlightCacheKey
+): Int? {
+    val color = cache.remove(cacheKey) ?: return null
+    cache[cacheKey] = color
+    return color
+}
+
+private fun storeHomeHighlightColor(
+    cache: MutableMap<HomeHighlightCacheKey, Int>,
+    cacheKey: HomeHighlightCacheKey,
+    color: Int,
+    protectedKeys: Set<HomeHighlightCacheKey> = emptySet()
+) {
+    // Newly stored/updated colors become most-recent. Evict
+    // least-recently-used entries only, never the just-stored
+    // entry; the current song/album entries stay protected
+    // while alternatives exist, and the 128 cap is always
+    // enforced even if protected entries fill the cache.
+    cache.remove(cacheKey)
+    cache[cacheKey] = color
+    while (cache.size > HOME_HIGHLIGHT_CACHE_MAX) {
+        val eldest = cache.keys.firstOrNull {
+            it != cacheKey && it !in protectedKeys
+        } ?: cache.keys.firstOrNull {
+            it != cacheKey
+        } ?: break
+        cache.remove(eldest)
+    }
+}
+
+/**
+ * Highlight color follows the player color mode: Material
+ * You (and Enhanced) uses the Material You primary color,
+ * Vibrant (and Enhanced) uses the cover's vibrant seed colour, every
+ * other mode uses blue. Null means this song's scheme is
+ * not ready yet: the caller shows the cached color or
+ * the default color until it arrives, never the previous song's
+ * color.
+ */
+
+// Home own persisted last-song title colors (song row
+// + album name): restored before first paint on
+// reopen for the same file identity, cover version
+// (dateModified + album), color mode, style,
+// backgrounds, night mode and system contrast. Any
+// mismatch or cover edit deletes it, so no
+// stale/default flash.
+private const val HOME_PERSISTED_COLOR_KEY =
+    "home_last_song_title_colors"
+
+private fun homePersistedField(value: String): String =
+    android.util.Base64.encodeToString(
+        value.toByteArray(Charsets.UTF_8),
+        android.util.Base64.NO_WRAP
+    )
+
+private fun homePersistedUnfield(value: String): String =
+    String(
+        android.util.Base64.decode(
+            value, android.util.Base64.NO_WRAP
+        ),
+        Charsets.UTF_8
+    )
+
+private fun savePersistedHomeTitleColors(
+    context: android.content.Context,
+    song: Song,
+    mode: PlayerColorScheme.Mode,
+    cardBackground: Int,
+    albumBackground: Int,
+    songColor: Int,
+    albumColor: Int,
+    epoch: Long = Preferences.coverColorEpoch
+) {
+    if (mode != PlayerColorScheme.Mode.MaterialYou &&
+        mode != PlayerColorScheme.Mode.MaterialYouEnhanced &&
+        mode != PlayerColorScheme.Mode.VibrantColor &&
+        mode != PlayerColorScheme.Mode.VibrantColorEnhanced
+    ) {
+        return
+    }
+    if (songColor == 0 || albumColor == 0 ||
+        Color.alpha(songColor) == 0 ||
+        Color.alpha(albumColor) == 0
+    ) {
+        return
+    }
+    val record = listOf(
+        "5",
+        song.id.toString(),
+        homePersistedField(song.data),
+        homePersistedField(song.volumeName.orEmpty()),
+        song.albumId.toString(),
+        song.rawDateModified.toString(),
+        mode.name,
+        Preferences.nowPlayingScreen.name,
+        cardBackground.toString(),
+        albumBackground.toString(),
+        context.isNightMode.toString(),
+        context.systemContrast.toString(),
+        songColor.toString(),
+        albumColor.toString()
+    ).joinToString("|")
+    Preferences.putPersistedColorRecord(
+        HOME_PERSISTED_COLOR_KEY, record, epoch
+    )
+}
+
+private fun restorePersistedHomeTitleColors(
+    context: android.content.Context,
+    song: Song,
+    songCacheKey: HomeHighlightCacheKey,
+    albumCacheKey: HomeHighlightCacheKey,
+    mode: PlayerColorScheme.Mode,
+    cardBackground: Int,
+    albumBackground: Int,
+    cache: MutableMap<HomeHighlightCacheKey, Int>
+) {
+    if (songCacheKey in cache && albumCacheKey in cache) {
+        return
+    }
+    val record = Preferences.persistedColorRecord(
+        HOME_PERSISTED_COLOR_KEY
+    )
+    if (record == null) {
+        restorePersistedHomeTitleColorsFromMini(
+            context, song, songCacheKey, albumCacheKey,
+            mode, cardBackground, albumBackground, cache
+        )
+        return
+    }
+    val parts = record.split("|")
+    val valid = try {
+        parts.size == 14 && parts[0] == "5" &&
+            parts[1].toLong() == song.id &&
+            homePersistedUnfield(parts[2]) == song.data &&
+            homePersistedUnfield(parts[3]) ==
+            song.volumeName.orEmpty() &&
+            parts[4].toLong() == song.albumId &&
+            parts[5].toLong() == song.rawDateModified &&
+            parts[6] == mode.name &&
+            parts[7] == Preferences.nowPlayingScreen.name &&
+            parts[8].toInt() == cardBackground &&
+            parts[9].toInt() == albumBackground &&
+            parts[10].toBooleanStrict() == context.isNightMode &&
+            parts[11].toFloat() == context.systemContrast
+    } catch (t: Throwable) {
+        false
+    }
+    if (!valid) {
+        Preferences.removePersistedColorRecord(
+            HOME_PERSISTED_COLOR_KEY
+        )
+        restorePersistedHomeTitleColorsFromMini(
+            context, song, songCacheKey, albumCacheKey,
+            mode, cardBackground, albumBackground, cache
+        )
+        return
+    }
+    try {
+        val songColor = parts[12].toInt()
+        val albumColor = parts[13].toInt()
+        if (songColor == 0 || albumColor == 0 ||
+            Color.alpha(songColor) == 0 ||
+            Color.alpha(albumColor) == 0
+        ) {
+            Preferences.removePersistedColorRecord(
+                HOME_PERSISTED_COLOR_KEY
+            )
+            return
+        }
+        val protectedKeys = setOf(songCacheKey, albumCacheKey)
+        storeHomeHighlightColor(
+            cache, songCacheKey, songColor, protectedKeys
+        )
+        storeHomeHighlightColor(
+            cache, albumCacheKey, albumColor, protectedKeys
+        )
+    } catch (t: Throwable) {
+        Preferences.removePersistedColorRecord(
+            HOME_PERSISTED_COLOR_KEY
+        )
+    }
+}
+
+
+// Fallback when Home was not open last session: derive
+// Home's own song/album title colors from the Mini
+// Player's saved scheme colors, with Home's own
+// exact color.
+private fun restorePersistedHomeTitleColorsFromMini(
+    context: android.content.Context,
+    song: Song,
+    songCacheKey: HomeHighlightCacheKey,
+    albumCacheKey: HomeHighlightCacheKey,
+    mode: PlayerColorScheme.Mode,
+    cardBackground: Int,
+    albumBackground: Int,
+    cache: MutableMap<HomeHighlightCacheKey, Int>
+) {
+    val record = Preferences.persistedColorRecord(
+        "mini_player_last_song_colors"
+    ) ?: return
+    val parts = record.split("|")
+    val valid = try {
+        parts.size == 20 && parts[0] == "5" &&
+            parts[1].toLong() == song.id &&
+            homePersistedUnfield(parts[2]) == song.data &&
+            homePersistedUnfield(parts[3]) ==
+            song.volumeName.orEmpty() &&
+            parts[4].toLong() == song.albumId &&
+            parts[5].toLong() == song.rawDateModified &&
+            parts[6] == mode.name &&
+            parts[7] == Preferences.nowPlayingScreen.name &&
+            parts[9].toBooleanStrict() == context.isNightMode &&
+            parts[10].toFloat() == context.systemContrast
+    } catch (t: Throwable) {
+        false
+    }
+    if (!valid) return
+    try {
+        val raw = when (mode) {
+            PlayerColorScheme.Mode.MaterialYou,
+            PlayerColorScheme.Mode.MaterialYouEnhanced ->
+                parts[16].toInt()
+            PlayerColorScheme.Mode.VibrantColor,
+            PlayerColorScheme.Mode.VibrantColorEnhanced ->
+                parts[19].toInt()
+            else -> return
+        }
+        if (raw == 0 || Color.alpha(raw) == 0) return
+        val songColor = exactHomeHighlightColor(raw, cardBackground)
+        val albumColor = exactHomeHighlightColor(raw, albumBackground)
+        val protectedKeys = setOf(songCacheKey, albumCacheKey)
+        storeHomeHighlightColor(
+            cache, songCacheKey, songColor, protectedKeys
+        )
+        storeHomeHighlightColor(
+            cache, albumCacheKey, albumColor, protectedKeys
+        )
+        savePersistedHomeTitleColors(
+            context, song, mode, cardBackground,
+            albumBackground, songColor, albumColor
+        )
+    } catch (t: Throwable) {
+        // Best-effort restore; precompute still applies.
+    }
+}
+
+private fun clearPersistedHomeTitleColorsForCoverEdit(
+    songIds: Set<Long>,
+    albumIds: Set<Long>
+) {
+    val record = Preferences.persistedColorRecord(
+        HOME_PERSISTED_COLOR_KEY
+    ) ?: return
+    val parts = record.split("|")
+    val affected = try {
+        parts.size == 14 &&
+            (parts[1].toLong() in songIds ||
+                parts[4].toLong() in albumIds)
+    } catch (t: Throwable) {
+        true
+    }
+    if (affected) {
+        Preferences.removePersistedColorRecord(
+            HOME_PERSISTED_COLOR_KEY
+        )
+    }
+}
+
+private fun resolveHomeHighlightColor(
+    scheme: PlayerColorScheme,
+    song: Song,
+    preferredMode: PlayerColorScheme.Mode,
+    background: Int
+): Int? {
+    val raw = when (preferredMode) {
+        PlayerColorScheme.Mode.MaterialYou,
+        PlayerColorScheme.Mode.MaterialYouEnhanced -> scheme.primaryColor
+        PlayerColorScheme.Mode.VibrantColor,
+        PlayerColorScheme.Mode.VibrantColorEnhanced -> scheme.highlightColor
+        else -> return HOME_FALLBACK_BLUE
+    }
+    if (scheme.mode != preferredMode ||
+        scheme.songId != song.id ||
+        scheme.songDataPath != song.data ||
+        scheme.songVolumeName != song.volumeName
+    ) return null
+    val usable = raw != 0 && Color.alpha(raw) != 0
+    // Exact fallback blue, matching the other blue paths;
+    // real scheme colors stay exact.
+    if (!usable) return HOME_FALLBACK_BLUE
+    return exactHomeHighlightColor(raw, background)
+}
+
+private fun exactHomeHighlightColor(raw: Int, background: Int): Int =
+    raw.toReadableHighlightColor(background)
+
+/**
+ * The same title color [resolveHomeHighlightColor] derives
+ * from a generated scheme, computed directly from the cover
+ * so it is ready before the song/album is tapped. A cover
+ * that fails to load uses the error palette, matching the
+ * scheme the player generates for a song without art.
+ */
+private suspend fun computeHomeHighlightColor(
+    context: android.content.Context,
+    song: Song,
+    mode: PlayerColorScheme.Mode,
+    background: Int
+): Int? {
+    val result = SingletonImageLoader.get(context).execute(
+        ImageRequest.Builder(context)
+            .data(song)
+            .size(HOME_PRECOMPUTE_COVER_SIZE)
+            .build()
+    )
+    val palette = if (result is SuccessResult) {
+        val bitmap = result.image.toBitmap()
+        if (bitmap.isRecycled) return null
+        PaletteProcessor.getPaletteColor(context, bitmap)
+    } else {
+        PaletteColor.errorColor(context)
+    }
+    // Generate the exact scheme the player would generate
+    // for this palette and resolve through the same path, so
+    // the precomputed color is identical to the scheme color
+    // that replaces it (no subtle shift on scheme arrival).
+    val scheme = PlayerColorScheme.autoColorScheme(context, palette, mode)
+        .copy(
+            songId = song.id,
+            songDataPath = song.data,
+            songVolumeName = song.volumeName
+        )
+    return resolveHomeHighlightColor(scheme, song, mode, background)
+}

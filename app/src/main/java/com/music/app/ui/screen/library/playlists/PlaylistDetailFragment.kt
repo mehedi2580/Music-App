@@ -1,0 +1,410 @@
+/*
+ * Copyright (c) 2024 Christians Martínez Alvarado
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.music.app.ui.screen.library.playlists
+
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import androidx.core.view.isGone
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
+import androidx.navigation.fragment.findNavController
+import androidx.navigation.fragment.navArgs
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.transition.MaterialArcMotion
+import com.google.android.material.transition.MaterialContainerTransform
+import com.h6ah4i.android.widget.advrecyclerview.animator.RefactoredDefaultItemAnimator
+import com.h6ah4i.android.widget.advrecyclerview.draggable.RecyclerViewDragDropManager
+import com.h6ah4i.android.widget.advrecyclerview.utils.WrapperAdapterUtils
+import com.music.app.R
+import com.music.app.coil.playlistImage
+import com.music.app.data.local.room.PlaylistWithSongs
+import com.music.app.data.mapper.searchFilter
+import com.music.app.data.mapper.toSongEntity
+import com.music.app.data.mapper.toSongs
+import com.music.app.data.mapper.toSongsEntity
+import com.music.app.data.model.Song
+import com.music.app.databinding.FragmentPlaylistDetailBinding
+import com.music.app.extensions.applyHorizontalWindowInsets
+import com.music.app.extensions.isLandscape
+import com.music.app.extensions.isNullOrEmpty
+import com.music.app.extensions.materialSharedAxis
+import com.music.app.extensions.media.isFavorites
+import com.music.app.extensions.media.playlistInfo
+import com.music.app.extensions.navigation.searchArgs
+import com.music.app.extensions.resources.createFastScroller
+import com.music.app.extensions.resources.removeHorizontalMarginIfRequired
+import com.music.app.extensions.resources.surfaceColor
+import com.music.app.extensions.setSupportActionBar
+import com.music.app.extensions.showToast
+import com.music.app.core.model.shuffle.OpenShuffleMode
+import com.music.app.ui.ISongCallback
+import com.music.app.ui.adapters.song.PlaylistSongAdapter
+import com.music.app.ui.component.base.AbsMainActivityFragment
+import com.music.app.ui.component.menu.onPlaylistMenu
+import com.music.app.ui.component.menu.onSongMenu
+import com.music.app.ui.component.menu.onSongsMenu
+import com.music.app.ui.dialogs.playlists.RemoveFromPlaylistDialog
+import com.music.app.util.Preferences
+import org.koin.androidx.viewmodel.ext.android.viewModel
+import org.koin.core.parameter.parametersOf
+
+/**
+ * @author Christians M. A. (mardous)
+ */
+class PlaylistDetailFragment : AbsMainActivityFragment(R.layout.fragment_playlist_detail),
+    ISongCallback {
+
+    private val arguments by navArgs<PlaylistDetailFragmentArgs>()
+    private val detailViewModel by viewModel<PlaylistDetailViewModel> {
+        parametersOf(arguments.playlistId)
+    }
+
+    private var _binding: FragmentPlaylistDetailBinding? = null
+    private val binding get() = _binding!!
+
+    private var playlist: PlaylistWithSongs = PlaylistWithSongs.Empty
+
+    private var playlistSongAdapter: PlaylistSongAdapter? = null
+    private var wrappedAdapter: RecyclerView.Adapter<*>? = null
+    private var recyclerViewDragDropManager: RecyclerViewDragDropManager? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        sharedElementEnterTransition = MaterialContainerTransform(requireContext(), true).apply {
+            drawingViewId = R.id.fragment_container
+            scrimColor = Color.TRANSPARENT
+            setAllContainerColors(surfaceColor())
+            setPathMotion(MaterialArcMotion())
+        }
+    }
+
+
+    // Playlist detail-only downward entrance animation. Every item that
+    // enters from the bottom while scrolling down animates, every
+    // time; scrolling back up never animates.
+    private var playlistDetailScrollingDown = false
+    // Rows attach before onScrolled reports the current
+    // scroll direction, so hold them until it is known.
+    private val playlistDetailPendingEntranceViews = mutableListOf<View>()
+
+    private val playlistDetailScrollListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            if (dy != 0) {
+                playlistDetailScrollingDown = dy > 0
+            }
+            flushPlaylistDetailPendingEntrances()
+        }
+
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                for (view in playlistDetailPendingEntranceViews.toList()) {
+                    resetPlaylistDetailItemAnimation(view)
+                }
+                playlistDetailPendingEntranceViews.clear()
+                playlistDetailScrollingDown = false
+            }
+        }
+    }
+
+    private val playlistDetailChildAttachListener =
+        object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) {
+                val position = binding.recyclerView.getChildAdapterPosition(view)
+                if (position == RecyclerView.NO_POSITION) {
+                    resetPlaylistDetailItemAnimation(view)
+                    return
+                }
+                val scrollState =
+                    (view.parent as? RecyclerView)?.scrollState
+                if (scrollState == RecyclerView.SCROLL_STATE_DRAGGING ||
+                        scrollState == RecyclerView.SCROLL_STATE_SETTLING) {
+                    // Hide until onScrolled confirms the current
+                    // direction; it runs before this row is drawn.
+                    view.animate().cancel()
+                    view.alpha = 0f
+                    if (view !in playlistDetailPendingEntranceViews) {
+                        playlistDetailPendingEntranceViews.add(view)
+                    }
+                    view.post {
+                        if (playlistDetailPendingEntranceViews.remove(view)) {
+                            evaluatePlaylistDetailEntrance(view)
+                        }
+                    }
+                } else {
+                    evaluatePlaylistDetailEntrance(view)
+                }
+            }
+
+            override fun onChildViewDetachedFromWindow(view: View) {
+                playlistDetailPendingEntranceViews.remove(view)
+                resetPlaylistDetailItemAnimation(view)
+            }
+        }
+
+    private fun evaluatePlaylistDetailEntrance(view: View) {
+        if (playlistDetailScrollingDown && Preferences.listAnimation) {
+            view.animate().cancel()
+            view.alpha = 0f
+            view.translationY = 60f
+            view.scaleX = 0.96f
+            view.scaleY = 0.96f
+            view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(260)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            resetPlaylistDetailItemAnimation(view)
+        }
+    }
+
+    private fun flushPlaylistDetailPendingEntrances() {
+        if (playlistDetailPendingEntranceViews.isEmpty()) return
+        val pending = playlistDetailPendingEntranceViews.toList()
+        playlistDetailPendingEntranceViews.clear()
+        for (view in pending) {
+            evaluatePlaylistDetailEntrance(view)
+        }
+    }
+
+    private fun resetPlaylistDetailItemAnimation(view: View) {
+        view.animate().cancel()
+        view.alpha = 1f
+        view.translationY = 0f
+        view.scaleX = 1f
+        view.scaleY = 1f
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        _binding = FragmentPlaylistDetailBinding.bind(view)
+        binding.recyclerView.addOnScrollListener(playlistDetailScrollListener)
+        binding.recyclerView.addOnChildAttachStateChangeListener(playlistDetailChildAttachListener)
+
+        setupButtons()
+        setupRecyclerView()
+
+        materialSharedAxis(view)
+        view.applyHorizontalWindowInsets()
+
+        binding.header.image.removeHorizontalMarginIfRequired()
+
+        setSupportActionBar(binding.toolbar)
+        //binding.collapsingAppBarLayout.setupStatusBarScrim(requireContext())
+
+        libraryViewModel.getMiniPlayerMargin().observe(viewLifecycleOwner) {
+            binding.recyclerView.updatePadding(bottom = it.getWithSpace())
+        }
+
+        detailViewModel.getPlaylist().observe(viewLifecycleOwner) { playlistWithSongs ->
+            playlist = playlistWithSongs
+            binding.header.title.text = playlist.playlistEntity.playlistName
+            val description = playlist.playlistEntity.description
+            if (!description.isNullOrEmpty()) {
+                binding.header.description.text = description
+                binding.header.description.isVisible = true
+            } else {
+                binding.header.description.text = null
+                binding.header.description.isGone = true
+            }
+            binding.collapsingAppBarLayout.title = playlist.playlistEntity.playlistName
+            binding.header.subtitle.text = playlist.songs.toSongs().playlistInfo(requireContext())
+            binding.header.image.playlistImage(playlist)
+        }
+        detailViewModel.getSongs().observe(viewLifecycleOwner) {
+            binding.progressIndicator.hide()
+            playlistSongAdapter?.dataSet = it.toSongs()
+        }
+        detailViewModel.playlistExists().observe(viewLifecycleOwner) {
+            if (!it) {
+                findNavController().navigateUp()
+            }
+        }
+    }
+
+    private fun checkIsEmpty() {
+        binding.empty.isVisible = playlistSongAdapter?.isNullOrEmpty == true
+    }
+
+    private fun setupButtons() {
+        binding.header.playAction.setOnClickListener {
+            playlistSongAdapter?.dataSet?.let {
+                playerViewModel.openQueue(it, shuffleMode = OpenShuffleMode.Off)
+            }
+        }
+        binding.header.shuffleAction.setOnClickListener {
+            playlistSongAdapter?.dataSet?.let {
+                playerViewModel.openAndShuffleQueue(it)
+            }
+        }
+        binding.header.searchAction?.setOnClickListener {
+            findNavController().navigate(
+                R.id.nav_search,
+                searchArgs(playlist.playlistEntity.searchFilter(requireContext()))
+            )
+        }
+    }
+
+    private fun setupRecyclerView() {
+        playlistSongAdapter = PlaylistSongAdapter(
+            activity = mainActivity,
+            dataSet = emptyList(),
+            itemLayoutRes = R.layout.item_list,
+            isLockDrag = Preferences.lockedPlaylists,
+            callback = this
+        )
+        recyclerViewDragDropManager = RecyclerViewDragDropManager().also { dragDropManager ->
+            wrappedAdapter = dragDropManager.createWrappedAdapter(playlistSongAdapter!!)
+        }
+        binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        binding.recyclerView.adapter = wrappedAdapter
+        binding.recyclerView.itemAnimator = RefactoredDefaultItemAnimator()
+        binding.recyclerView.createFastScroller()
+        recyclerViewDragDropManager?.attachRecyclerView(binding.recyclerView)
+        playlistSongAdapter!!.registerAdapterDataObserver(adapterDataObserver)
+    }
+
+    private val adapterDataObserver = object : RecyclerView.AdapterDataObserver() {
+        override fun onChanged() {
+            checkIsEmpty()
+        }
+    }
+
+    override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+        menuInflater.inflate(R.menu.menu_playlist_detail, menu)
+    }
+
+    override fun onPrepareMenu(menu: Menu) {
+        playlist.let {
+            if (it.playlistEntity.isFavorites(requireContext())) {
+                menu.removeItem(R.id.action_delete_playlist)
+            }
+        }
+        if (playlistSongAdapter?.isLockDrag == true) {
+            menu.findItem(R.id.action_lock)
+                ?.setIcon(R.drawable.ic_lock_24dp)
+        } else {
+            menu.findItem(R.id.action_lock)
+                ?.setIcon(R.drawable.ic_lock_open_24dp)
+        }
+        if (!isLandscape()) {
+            menu.removeItem(R.id.action_search)
+        }
+    }
+
+    override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+        return when (menuItem.itemId) {
+            android.R.id.home -> {
+                findNavController().navigateUp()
+                true
+            }
+
+            R.id.action_search -> {
+                findNavController().navigate(
+                    R.id.nav_search,
+                    searchArgs(playlist.playlistEntity.searchFilter(requireContext()))
+                )
+                true
+            }
+
+            R.id.action_lock -> {
+                val lockedPlaylists = !Preferences.lockedPlaylists
+                Preferences.lockedPlaylists = lockedPlaylists
+                if (lockedPlaylists) {
+                    menuItem.setIcon(R.drawable.ic_lock_24dp)
+                    showToast(R.string.playlist_locked)
+                } else {
+                    menuItem.setIcon(R.drawable.ic_lock_open_24dp)
+                    showToast(R.string.playlist_unlocked)
+                }
+                playlistSongAdapter?.setLockDrag(lockedPlaylists)
+                true
+            }
+
+            else -> playlist.onPlaylistMenu(this, menuItem)
+        }
+    }
+
+    override fun songMenuItemClick(
+        song: Song,
+        menuItem: MenuItem,
+        sharedElements: Array<Pair<View, String>>?
+    ): Boolean {
+        return when (menuItem.itemId) {
+            R.id.action_remove_from_playlist -> {
+                RemoveFromPlaylistDialog.create(song.toSongEntity(playlist.playlistEntity.playListId))
+                    .show(childFragmentManager, "REMOVE_FROM_PLAYLIST")
+                true
+            }
+
+            else -> song.onSongMenu(this, menuItem)
+        }
+    }
+
+    override fun songsMenuItemClick(songs: List<Song>, menuItem: MenuItem) {
+        when (menuItem.itemId) {
+            R.id.action_remove_from_playlist -> {
+                RemoveFromPlaylistDialog.create(songs.toSongsEntity(playlist.playlistEntity))
+                    .show(childFragmentManager, "REMOVE_FROM_PLAYLIST")
+            }
+
+            else -> songs.onSongsMenu(this, menuItem)
+        }
+    }
+
+    override fun onPause() {
+        recyclerViewDragDropManager?.cancelDrag()
+        playlistSongAdapter?.saveSongs(playlist.playlistEntity)
+        super.onPause()
+    }
+
+    override fun onDestroyView() {
+        binding.recyclerView.removeOnScrollListener(playlistDetailScrollListener)
+        binding.recyclerView.removeOnChildAttachStateChangeListener(playlistDetailChildAttachListener)
+        playlistDetailScrollingDown = false
+        for (view in playlistDetailPendingEntranceViews) {
+            resetPlaylistDetailItemAnimation(view)
+        }
+        playlistDetailPendingEntranceViews.clear()
+        playlistSongAdapter?.unregisterAdapterDataObserver(adapterDataObserver)
+
+        recyclerViewDragDropManager?.release()
+        recyclerViewDragDropManager = null
+
+        binding.recyclerView.itemAnimator = null
+        binding.recyclerView.adapter = null
+
+        WrapperAdapterUtils.releaseAll(wrappedAdapter)
+        wrappedAdapter = null
+        super.onDestroyView()
+        _binding = null
+    }
+
+    companion object {
+        const val TAG = "PlaylistDetail"
+    }
+}

@@ -1,0 +1,165 @@
+package com.music.app.ui.screen.player.styles.expressivestyle
+
+import android.animation.Animator
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.TimeInterpolator
+import android.os.Bundle
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.widget.TextView
+import androidx.annotation.Px
+import androidx.core.content.ContextCompat
+import com.music.app.R
+import com.music.app.core.model.player.PlayerColorScheme
+import com.music.app.core.model.player.PlayerTintTarget
+import com.music.app.core.model.player.tintTarget
+import com.music.app.data.model.Song
+import com.music.app.databinding.FragmentExpressivePlayerPlaybackControlsBinding
+import com.music.app.extensions.dp
+import com.music.app.ui.component.base.AbsPlayerControlsFragment
+import com.music.app.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_NEXT
+import com.music.app.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
+import com.music.app.ui.component.views.MorphicIconButton
+import com.music.app.ui.component.views.MusicSlider
+import com.music.app.ui.screen.player.PlayerAnimator
+import java.util.LinkedList
+
+class ExpressivePlayerControlsFragment : AbsPlayerControlsFragment(R.layout.fragment_expressive_player_playback_controls) {
+
+    private var _binding: FragmentExpressivePlayerPlaybackControlsBinding? = null
+    private val binding get() = _binding!!
+
+    override val musicSlider: MusicSlider?
+        get() = _binding?.progressSlider
+
+    override val songCurrentProgress: TextView
+        get() = binding.songCurrentProgress
+
+    override val songTotalTime: TextView
+        get() = binding.songTotalTime
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        _binding = FragmentExpressivePlayerPlaybackControlsBinding.bind(view)
+        binding.playPauseButton.setOnClickListener(this)
+        binding.nextButton.setOnTouchListener(getSkipButtonTouchHandler(DIRECTION_NEXT))
+        binding.previousButton.setOnTouchListener(getSkipButtonTouchHandler(DIRECTION_PREVIOUS))
+    }
+
+    override fun onCreatePlayerAnimator(): PlayerAnimator {
+        return ExpressivePlayerAnimator(binding, isControlAnimationEnabled)
+    }
+
+    override fun onControlAnimationStateChanged(isEnabled: Boolean) {
+        super.onControlAnimationStateChanged(isEnabled)
+        _binding?.playPauseButton?.isRotating = playerViewModel.isPlaying && isControlAnimationEnabled
+    }
+
+    override fun onSongInfoChanged(currentSong: Song, nextSong: Song) {}
+
+    override fun onExtraInfoChanged(extraInfo: String?) {}
+
+    override fun onUpdatePlayPause(isPlaying: Boolean) {
+        _binding?.playPauseButton?.let {
+            val playPauseIcon = if (isPlaying) {
+                ContextCompat.getDrawable(it.context, R.drawable.avd_play)
+            } else {
+                ContextCompat.getDrawable(it.context, R.drawable.avd_pause)
+            }
+            it.setIcon(playPauseIcon)
+            it.morphToShape(
+                if (isPlaying) MorphicIconButton.SHAPE_COOKIE_9 else MorphicIconButton.SHAPE_CIRCLE
+            )
+            it.isRotating = isPlaying && isControlAnimationEnabled
+        }
+    }
+
+    override fun getTintTargets(scheme: PlayerColorScheme): List<PlayerTintTarget> {
+        val oldSliderColor = binding.progressSlider.currentColor
+        val oldOnSurfaceVariantColor = binding.songCurrentProgress.currentTextColor
+        // Each button's own displayed color, not the play button's:
+        // they can differ mid-animation and sharing one start color
+        // snapped next/previous before tinting.
+        val oldButtonColor = binding.playPauseButton.backgroundTintList.defaultColor
+        val oldNextColor = binding.nextButton.backgroundTintList?.defaultColor
+            ?: oldButtonColor
+        val oldPreviousColor = binding.previousButton.backgroundTintList?.defaultColor
+            ?: oldButtonColor
+        return listOfNotNull(
+            binding.progressSlider.tintTarget(oldSliderColor, scheme.primaryColor),
+            binding.songCurrentProgress.tintTarget(oldOnSurfaceVariantColor, scheme.onSurfaceVariantColor),
+            binding.songTotalTime.tintTarget(oldOnSurfaceVariantColor, scheme.onSurfaceVariantColor),
+            binding.playPauseButton.tintTarget(oldButtonColor, scheme.primaryColor),
+            binding.nextButton.tintTarget(oldNextColor, scheme.primaryColor),
+            binding.previousButton.tintTarget(oldPreviousColor, scheme.primaryColor)
+        )
+    }
+
+    override fun onShow() {
+        super.onShow()
+        _binding?.playPauseButton?.isRotating = playerViewModel.isPlaying && isControlAnimationEnabled
+    }
+
+    override fun onHide() {
+        super.onHide()
+        _binding?.playPauseButton?.isRotating = false
+    }
+
+    override fun onClick(view: View) {
+        super.onClick(view)
+        when (view) {
+            binding.playPauseButton -> playerViewModel.togglePlayPause()
+        }
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+
+    private class ExpressivePlayerAnimator(
+        private val binding: FragmentExpressivePlayerPlaybackControlsBinding,
+        isEnabled: Boolean
+    ) : PlayerAnimator(isEnabled) {
+
+        private val skipButtonTranslationInPx: Float
+            @Px get() = 32.dp(binding.root.context).toFloat()
+
+        override fun onAddAnimation(animators: LinkedList<Animator>, interpolator: TimeInterpolator) {
+            animators.add(
+                ObjectAnimator.ofPropertyValuesHolder(
+                    binding.nextButton,
+                    PropertyValuesHolder.ofFloat(View.TRANSLATION_X, -skipButtonTranslationInPx, 0f),
+                    PropertyValuesHolder.ofFloat(View.ALPHA, 0f, 1f)
+                ).apply {
+                    setInterpolator(DecelerateInterpolator())
+                    duration = 250
+                    startDelay = 100
+                }
+            )
+            animators.add(
+                ObjectAnimator.ofPropertyValuesHolder(
+                    binding.previousButton,
+                    PropertyValuesHolder.ofFloat(View.TRANSLATION_X, skipButtonTranslationInPx, 0f),
+                    PropertyValuesHolder.ofFloat(View.ALPHA, 0f, 1f)
+                ).apply {
+                    setInterpolator(DecelerateInterpolator())
+                    duration = 250
+                    startDelay = 100
+                }
+            )
+            addScaleAnimation(animators, binding.songCurrentProgress, interpolator, 200)
+            addScaleAnimation(animators, binding.songTotalTime, interpolator, 200)
+        }
+
+        override fun onPrepareForAnimation() {
+            binding.nextButton.translationX = -skipButtonTranslationInPx
+            binding.nextButton.alpha = 0f
+            binding.previousButton.translationX = skipButtonTranslationInPx
+            binding.previousButton.alpha = 0f
+            prepareForScaleAnimation(binding.songCurrentProgress)
+            prepareForScaleAnimation(binding.songTotalTime)
+        }
+    }
+}
