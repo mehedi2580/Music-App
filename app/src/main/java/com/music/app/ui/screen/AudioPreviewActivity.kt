@@ -82,7 +82,7 @@ import com.music.app.ui.component.compose.MediaImage
 import com.music.app.ui.component.compose.player.NowPlayingSlider
 import com.music.app.ui.screen.library.LibraryViewModel
 import com.music.app.ui.screen.player.PlayerViewModel
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import android.graphics.Color as AndroidColor
 
@@ -108,7 +108,7 @@ class AudioPreviewActivity : ComponentActivity(), MediaController.Listener {
         setContent {
             // Respect the forced light/dark theme like the rest of
             // the app instead of always following the system.
-            BoomingMusicTheme(
+            MusicTheme(
                 darkTheme = when (Preferences.generalTheme) {
                     GeneralTheme.LIGHT -> false
                     GeneralTheme.DARK, GeneralTheme.BLACK -> true

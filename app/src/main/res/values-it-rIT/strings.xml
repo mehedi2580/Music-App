@@ -381,7 +381,7 @@
     <string name="profiles_exported_successfully">Profili esportati con successo.</string>
     <string name="import_profiles">Importa profili</string>
     <string name="select_profiles_to_import">Seleziona i profili da importare:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Seleziona un file contenente dei profili EQ di Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Seleziona un file contenente dei profili EQ di Music.</string>
     <string name="imported_x_profiles">%d profili importati.</string>
     <string name="no_profile_imported">Nessun profilo importato.</string>
     <string name="import_autoeq_profile">Importa profilo AutoEq</string>

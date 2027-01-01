@@ -32,7 +32,7 @@ object WidgetUpdater {
     private val renderLock = Mutex()
 
     private class Placed(
-        val widget: BoomingWidget,
+        val widget: MusicWidget,
         val glanceId: GlanceId,
         val needs: Set<WidgetData>
     )
@@ -138,7 +138,7 @@ object WidgetUpdater {
         }
     }
 
-    suspend fun render(context: Context, widget: BoomingWidget, glanceId: GlanceId) {
+    suspend fun render(context: Context, widget: MusicWidget, glanceId: GlanceId) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
         // Concurrent compose calls replace each other's unmanaged Glance sessions

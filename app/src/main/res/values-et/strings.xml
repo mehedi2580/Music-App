@@ -625,7 +625,7 @@
     <string name="profiles_exported_successfully">Profiilide eksport õnnestus.</string>
     <string name="import_profiles">Impordi profiile</string>
     <string name="select_profiles_to_import">Vali imsporditavad profiilid:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Vali fail, kus leiduvad Musicu ekvalaiseri EQ profiilid.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Vali fail, kus leiduvad Musicu ekvalaiseri EQ profiilid.</string>
     <string name="imported_x_profiles">Importisin %d profiili.</string>
     <string name="select_a_file_containing_autoeq_params">Vali fail, kus leiduvad AutoEq (GraphicEq) ekvalaiseri parameetrid</string>
     <string name="no_autoeq_profiles">Ühtegi AutoEq profiili pole imporditud</string>

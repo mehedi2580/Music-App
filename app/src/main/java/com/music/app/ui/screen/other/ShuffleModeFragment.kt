@@ -9,7 +9,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.music.app.ui.screen.library.LibraryViewModel
 import com.music.app.ui.screen.player.PlayerViewModel
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class ShuffleModeFragment : BottomSheetDialogFragment() {
@@ -27,7 +27,7 @@ class ShuffleModeFragment : BottomSheetDialogFragment() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     ShuffleModeBottomSheet(
                         libraryViewModel = libraryViewModel,
                         playerViewModel = playerViewModel

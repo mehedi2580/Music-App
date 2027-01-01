@@ -363,7 +363,7 @@
     <string name="profiles_exported_successfully">پوروفایلا وا مووفقیت و در کشیڌه وابین.</string>
     <string name="import_profiles">و من ٱووردن پوروفایلا</string>
     <string name="select_profiles_to_import">پوروفایلا ن سی و من ٱووردن پسند کۊنین:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">ی فایل ک Music EQ Profiles ن داشته بۊ پسند کۊنین.</string>
+    <string name="select_a_file_containing_music_eq_profiles">ی فایل ک Music EQ Profiles ن داشته بۊ پسند کۊنین.</string>
     <string name="imported_x_profiles">پوروفایلا %d و من ٱوورده وابین.</string>
     <string name="no_profile_imported">هیچ پوروفایلی و من نووڌه.</string>
     <string name="import_autoeq_profile">پوروفایل AutoEq ن و من بیارین</string>

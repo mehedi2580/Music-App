@@ -164,7 +164,7 @@ fun EqualizerScreen(
                 context.showToast(R.string.select_a_file_containing_autoeq_params)
             } else {
                 importProfileLauncher.launch(arrayOf(MIME_TYPE_APPLICATION))
-                context.showToast(R.string.select_a_file_containing_booming_eq_profiles)
+                context.showToast(R.string.select_a_file_containing_music_eq_profiles)
             }
         } catch (_: ActivityNotFoundException) {
             context.showToast("File picker not found")

@@ -27,7 +27,7 @@ import com.music.app.playback.processor.BalanceAudioProcessor
 import com.music.app.playback.processor.ReplayGainAudioProcessor
 
 @OptIn(UnstableApi::class)
-class BoomingMusicRenderersFactory(
+class MusicRenderersFactory(
     context: Context,
     private val balanceProcessor: BalanceAudioProcessor,
     private val replayGainProcessor: ReplayGainAudioProcessor

@@ -389,7 +389,7 @@
     <string name="profiles_exported_successfully">הפרופילים יוצאו בהצלחה.</string>
     <string name="import_profiles">ייבוא פרופילים</string>
     <string name="select_profiles_to_import">נא לבחור פרופילים לייבוא:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Select a file containing Music EQ Profiles.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Select a file containing Music EQ Profiles.</string>
     <string name="imported_x_profiles">יובאו %d פרופילים.</string>
     <string name="no_profile_imported">לא יובאו פרופילים.</string>
     <string name="import_autoeq_profile">ייבוא פרופיל AutoEq</string>

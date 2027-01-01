@@ -39,7 +39,7 @@ fun String.encodeMd5(): String {
 object CryptoUtil {
 
     private const val ANDROID_KEY_STORE = "AndroidKeyStore"
-    private const val KEY_ALIAS = "BoomingMusicCryptoKey"
+    private const val KEY_ALIAS = "MusicCryptoKey"
     private const val ALGORITHM = KeyProperties.KEY_ALGORITHM_AES
     private const val BLOCK_MODE = KeyProperties.BLOCK_MODE_GCM
     private const val PADDING = KeyProperties.ENCRYPTION_PADDING_NONE

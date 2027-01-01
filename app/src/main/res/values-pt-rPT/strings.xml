@@ -389,7 +389,7 @@
     <string name="profiles_exported_successfully">Perfis exportados com sucesso.</string>
     <string name="import_profiles">Importar perfis</string>
     <string name="select_profiles_to_import">Selecione perfis para importar:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Selecionar um ficheiro a conter Perfis de Equalizador Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Selecionar um ficheiro a conter Perfis de Equalizador Music.</string>
     <string name="imported_x_profiles">Foram importados %d perfis.</string>
     <string name="no_profile_imported">Nenhum perfil importado.</string>
     <string name="import_autoeq_profile">Importe perfil AutoEq</string>
@@ -450,7 +450,7 @@
     <string name="synced_lyrics">Sincronizado</string>
     <string name="embedded_lyrics">Incorporada</string>
     <string name="downloaded_lyrics">Baixado</string>
-    <string name="cannot_download_lyrics">A música em booming não encontrou a letra desta música. Você deseja procurar manualmente?</string>
+    <string name="cannot_download_lyrics">Music não encontrou a letra desta música. Você deseja procurar manualmente?</string>
     <string name="search_lyrics">Buscar letras</string>
     <string name="choose_lyrics">Escolha o tipo de letra</string>
     <string name="download_lyrics">Baixar letras</string>
@@ -690,7 +690,7 @@
     <string name="online_album_covers_title">Descarregar capas de álbuns ausentes</string>
     <string name="online_album_covers_summary">As imagens descarregadas não são incorporadas nos ficheiros de áudio; ficam disponíveis apenas na app.</string>
     <string name="delete_downloaded_lyrics_title">Excluir letras baixadas</string>
-    <string name="delete_downloaded_lyrics_summary">Somente letras baixadas por música booming. Não afeta letras incorporadas em tags ID3v2 ou arquivos LRC.</string>
+    <string name="delete_downloaded_lyrics_summary">Somente letras baixadas por Music. Não afeta letras incorporadas em tags ID3v2 ou arquivos LRC.</string>
     <string name="lyrics_cleared">Letra apagada.</string>
     <!-- Library preferences -->
     <string name="ignore_articles_when_sorting_title">Ignorar artigos ao ordenar</string>

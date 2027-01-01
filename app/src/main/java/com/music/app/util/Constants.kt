@@ -26,8 +26,8 @@ object Constants {
     // App-related URLs
     const val WEBSITE_LINK = "https://github.com/mehedi2580/Music-App"
     const val CHANGELOG_LINK = "$WEBSITE_LINK/releases"
-    const val TERMS_OF_SERVICE_LINK = "https://www.boomingmusic.org/terms-of-service"
-    const val PRIVACY_POLICY_LINK = "https://www.boomingmusic.org/privacy-policy"
+    const val TERMS_OF_SERVICE_LINK = "$WEBSITE_LINK/blob/main/LICENSE.txt"
+    const val PRIVACY_POLICY_LINK = "$WEBSITE_LINK/blob/main/PERMISSIONS.md"
 
     const val AUTHOR_GITHUB_URL = "https://www.github.com/mehedi2580"
     const val APP_GITHUB_URL = "https://github.com/mehedi2580/Music-App"
@@ -35,7 +35,7 @@ object Constants {
     const val COMMUNITY_LINK = "$APP_GITHUB_URL/wiki/Community"
     const val FAQ_LINK = "$APP_GITHUB_URL/wiki/FAQ"
 
-    const val TRANSLATIONS_LINK = "https://hosted.weblate.org/engage/booming-music/"
+    const val TRANSLATIONS_LINK = "$APP_GITHUB_URL/issues"
     const val TELEGRAM_LINK = "https://t.me/Mehedi322"
 
     // External Links

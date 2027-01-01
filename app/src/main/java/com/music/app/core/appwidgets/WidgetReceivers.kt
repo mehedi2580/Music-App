@@ -12,7 +12,7 @@ import com.music.app.core.appwidgets.widget.GridWidget
 import com.music.app.core.appwidgets.widget.LibraryWidget
 
 /** Refresh ony any change so Widgets dont go stale */
-abstract class BoomingWidgetReceiver : GlanceAppWidgetReceiver() {
+abstract class MusicWidgetReceiver : GlanceAppWidgetReceiver() {
 
     final override val glanceAppWidget get() = widgetFor(this)
 
@@ -32,17 +32,17 @@ abstract class BoomingWidgetReceiver : GlanceAppWidgetReceiver() {
     }
 }
 
-class CardWidgetReceiver : BoomingWidgetReceiver()
+class CardWidgetReceiver : MusicWidgetReceiver()
 
-class CircleWidgetReceiver : BoomingWidgetReceiver()
+class CircleWidgetReceiver : MusicWidgetReceiver()
 
-class CookieWidgetReceiver : BoomingWidgetReceiver()
+class CookieWidgetReceiver : MusicWidgetReceiver()
 
-class GridWidgetReceiver : BoomingWidgetReceiver()
+class GridWidgetReceiver : MusicWidgetReceiver()
 
-class LibraryWidgetReceiver : BoomingWidgetReceiver()
+class LibraryWidgetReceiver : MusicWidgetReceiver()
 
-internal val widgetsByReceiver: Map<String, BoomingWidget> = mapOf(
+internal val widgetsByReceiver: Map<String, MusicWidget> = mapOf(
     CardWidgetReceiver::class.java.name to CardWidget(),
     CircleWidgetReceiver::class.java.name to CircleWidget(),
     CookieWidgetReceiver::class.java.name to CookieWidget(),
@@ -50,5 +50,5 @@ internal val widgetsByReceiver: Map<String, BoomingWidget> = mapOf(
     LibraryWidgetReceiver::class.java.name to LibraryWidget()
 )
 
-internal fun widgetFor(receiver: BoomingWidgetReceiver): GlanceAppWidget =
+internal fun widgetFor(receiver: MusicWidgetReceiver): GlanceAppWidget =
     widgetsByReceiver.getValue(receiver.javaClass.name)

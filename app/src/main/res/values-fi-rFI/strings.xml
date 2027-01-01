@@ -379,7 +379,7 @@
     <string name="profiles_exported_successfully">Profiilit viety onnistuneesti.</string>
     <string name="import_profiles">Tuo profiileja</string>
     <string name="select_profiles_to_import">Valitse tuotavat profiilit:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Valitse Music EQ Profiileja sisältävän tiedoston.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Valitse Music EQ Profiileja sisältävän tiedoston.</string>
     <string name="imported_x_profiles">Tuotu %d profiileja.</string>
     <string name="no_profile_imported">Ei profiileja tuotu.</string>
     <string name="import_autoeq_profile">Tuo AutoEq profiili</string>

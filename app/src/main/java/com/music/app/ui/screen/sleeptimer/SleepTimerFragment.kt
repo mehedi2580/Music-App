@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class SleepTimerFragment: BottomSheetDialogFragment() {
@@ -35,7 +35,7 @@ class SleepTimerFragment: BottomSheetDialogFragment() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     SleepTimerBottomSheet(
                         viewModel = viewModel
                     )

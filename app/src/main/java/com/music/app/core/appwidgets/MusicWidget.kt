@@ -14,7 +14,7 @@ import com.music.app.core.appwidgets.config.WidgetSetting
 import com.music.app.core.appwidgets.state.PlaybackState
 import com.music.app.core.appwidgets.state.PlaybackStateDefinition
 
-abstract class BoomingWidget : GlanceAppWidget() {
+abstract class MusicWidget : GlanceAppWidget() {
 
     abstract val settings: List<WidgetSetting>
 

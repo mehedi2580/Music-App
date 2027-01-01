@@ -365,7 +365,7 @@
     <string name="profiles_exported_successfully">نمایه ها با موفقیت صادر شدند.</string>
     <string name="import_profiles">وارد کردن پروفایل ها</string>
     <string name="select_profiles_to_import">پروفایل ها را برای وارد کردن انتخاب کنید:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">یک فایل حاوی Music EQ Profiles را انتخاب کنید.</string>
+    <string name="select_a_file_containing_music_eq_profiles">یک فایل حاوی Music EQ Profiles را انتخاب کنید.</string>
     <string name="imported_x_profiles">نمایه های %d وارد شده است.</string>
     <string name="no_profile_imported">هیچ نمایه ای وارد نشده است.</string>
     <string name="import_autoeq_profile">نمایه AutoEq را وارد کنید</string>

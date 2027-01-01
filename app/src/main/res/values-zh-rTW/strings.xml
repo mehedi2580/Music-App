@@ -373,7 +373,7 @@
     <string name="profiles_exported_successfully">已成功匯出設定檔。</string>
     <string name="import_profiles">匯入設定檔</string>
     <string name="select_profiles_to_import">選擇要匯入的設定檔：</string>
-    <string name="select_a_file_containing_booming_eq_profiles">請選擇包含 Music 等化器設定檔的檔案。</string>
+    <string name="select_a_file_containing_music_eq_profiles">請選擇包含 Music 等化器設定檔的檔案。</string>
     <string name="imported_x_profiles">已匯入 %d 個設定檔。</string>
     <string name="no_profile_imported">沒有匯入任何設定檔。</string>
     <string name="import_autoeq_profile">匯入 AutoEq 設定檔</string>

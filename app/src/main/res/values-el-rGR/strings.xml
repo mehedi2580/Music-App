@@ -381,7 +381,7 @@
     <string name="profiles_exported_successfully">Τα προφίλ εξήχθησαν με επιτυχία.</string>
     <string name="import_profiles">Εισαγωγή προφίλ</string>
     <string name="select_profiles_to_import">Επιλέξτε προφίλ για εισαγωγή:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Επιλέξτε αρχείο που περιέχει προφίλ Music EQ.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Επιλέξτε αρχείο που περιέχει προφίλ Music EQ.</string>
     <string name="imported_x_profiles">Εισήχθησαν %d προφίλ.</string>
     <string name="no_profile_imported">Δεν εισήχθη κανένα προφίλ.</string>
     <string name="import_autoeq_profile">Εισαγωγή προφίλ AutoEq</string>

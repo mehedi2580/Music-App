@@ -397,7 +397,7 @@
     <string name="profiles_exported_successfully">Профили успешно экспортированы.</string>
     <string name="import_profiles">Импортировать профили</string>
     <string name="select_profiles_to_import">Выберите профили для импорта:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Выберите файл с профилями эквалайзера Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Выберите файл с профилями эквалайзера Music.</string>
     <string name="imported_x_profiles">Импортировано профилей: %d.</string>
     <string name="no_profile_imported">Ни один профиль не импортирован.</string>
     <string name="import_autoeq_profile">Импортировать профиль AutoEq</string>

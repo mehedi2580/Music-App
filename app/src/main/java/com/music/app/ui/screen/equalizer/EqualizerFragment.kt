@@ -29,7 +29,7 @@ import androidx.navigation.fragment.navArgs
 import com.music.app.MainActivity
 import com.music.app.extensions.materialSharedAxis
 import com.music.app.ui.screen.player.PlayerViewModel
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class EqualizerFragment : Fragment() {
@@ -47,7 +47,7 @@ class EqualizerFragment : Fragment() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     EqualizerScreen(
                         onBackClick = { findNavController().navigateUp() }
                     )

@@ -373,7 +373,7 @@
     <string name="profiles_exported_successfully">已成功导出预设。</string>
     <string name="import_profiles">导入预设</string>
     <string name="select_profiles_to_import">选择要导入的预设：</string>
-    <string name="select_a_file_containing_booming_eq_profiles">请选择包含 Music 均衡器预设的文件。</string>
+    <string name="select_a_file_containing_music_eq_profiles">请选择包含 Music 均衡器预设的文件。</string>
     <string name="imported_x_profiles">导入了 %d 个预设。</string>
     <string name="no_profile_imported">没有预设被导入。</string>
     <string name="import_autoeq_profile">导入 AutoEq 预设</string>

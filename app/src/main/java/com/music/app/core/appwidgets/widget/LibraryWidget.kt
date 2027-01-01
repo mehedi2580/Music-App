@@ -45,12 +45,12 @@ import com.music.app.core.appwidgets.config.WidgetConfigStore
 import com.music.app.core.appwidgets.config.WidgetSetting
 import com.music.app.core.appwidgets.state.PlaybackState
 import com.music.app.core.appwidgets.WidgetColors
-import com.music.app.core.appwidgets.BoomingWidget
+import com.music.app.core.appwidgets.MusicWidget
 import com.music.app.core.appwidgets.openList
 import com.music.app.core.appwidgets.playSong
 import com.music.app.core.appwidgets.WidgetUpdater
 
-class LibraryWidget : BoomingWidget() {
+class LibraryWidget : MusicWidget() {
 
     override val settings = listOf(
         WidgetSetting.DynamicColors,

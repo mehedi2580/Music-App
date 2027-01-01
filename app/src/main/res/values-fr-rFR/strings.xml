@@ -389,7 +389,7 @@
     <string name="profiles_exported_successfully">Profils exportés avec succès.</string>
     <string name="import_profiles">Profils d\'importation</string>
     <string name="select_profiles_to_import">Sélectionnez les profils à importer :</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Sélectionnez un fichier contenant les profils d\'égalisation Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Sélectionnez un fichier contenant les profils d\'égalisation Music.</string>
     <string name="imported_x_profiles">Profils importés %d.</string>
     <string name="no_profile_imported">Aucun profil importé.</string>
     <string name="import_autoeq_profile">Importer le profil AutoEq</string>

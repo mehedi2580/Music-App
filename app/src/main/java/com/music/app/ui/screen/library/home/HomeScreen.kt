@@ -80,7 +80,7 @@ import com.music.app.extensions.isNightMode
 import com.music.app.extensions.systemContrast
 import com.music.app.extensions.observeKeyAsState
 import com.music.app.extensions.resources.toReadableHighlightColor
-import com.music.app.ui.component.compose.BoomingMusicTopAppBar
+import com.music.app.ui.component.compose.MusicTopAppBar
 import com.music.app.ui.component.compose.EmptyView
 import com.music.app.ui.component.compose.menu.MenuDefaults
 import com.music.app.ui.component.compose.menu.MenuItem
@@ -1101,7 +1101,7 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
-            BoomingMusicTopAppBar(
+            MusicTopAppBar(
                 title = {
                     Text(
                         text = buildAnnotatedString {

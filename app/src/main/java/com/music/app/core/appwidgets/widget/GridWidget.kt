@@ -23,7 +23,7 @@ import com.music.app.core.appwidgets.config.WidgetConfig
 import com.music.app.core.appwidgets.config.WidgetSetting
 import com.music.app.core.appwidgets.state.PlaybackState
 import com.music.app.core.appwidgets.WidgetColors
-import com.music.app.core.appwidgets.BoomingWidget
+import com.music.app.core.appwidgets.MusicWidget
 import com.music.app.core.appwidgets.openApp
 
 /** launcher cell size after host padding */
@@ -33,7 +33,7 @@ private val MIN_CELL = 72.dp
 internal fun cellsAcross(edge: Dp, gap: Dp, max: Int, min: Dp = MIN_CELL): Int =
     ((edge + gap) / (min + gap)).toInt().coerceIn(1, max)
 
-class GridWidget : BoomingWidget() {
+class GridWidget : MusicWidget() {
 
     /** No hide-controls here, but the actions can still be changed. */
     override val settings = listOf(

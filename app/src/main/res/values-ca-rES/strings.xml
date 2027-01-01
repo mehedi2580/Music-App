@@ -389,7 +389,7 @@
     <string name="profiles_exported_successfully">S\'han exportat els perfils correctament.</string>
     <string name="import_profiles">Importa perfils</string>
     <string name="select_profiles_to_import">Trieu els perfils a importar:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Trieu el fitxer que contigui perfils d\'equalització de Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Trieu el fitxer que contigui perfils d\'equalització de Music.</string>
     <string name="imported_x_profiles">S\'han importat %d perfils.</string>
     <string name="no_profile_imported">No s\'ha importat cap perfil.</string>
     <string name="import_autoeq_profile">Importa un perfil d\'autoequalització</string>

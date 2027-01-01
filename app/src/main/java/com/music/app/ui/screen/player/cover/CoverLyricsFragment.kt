@@ -15,7 +15,7 @@ import com.music.app.ui.screen.lyrics.CoverLyricsScreen
 import com.music.app.ui.screen.lyrics.LyricsFragment
 import com.music.app.ui.screen.lyrics.LyricsViewModel
 import com.music.app.ui.screen.player.PlayerViewModel
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class CoverLyricsFragment : Fragment() {
@@ -33,7 +33,7 @@ class CoverLyricsFragment : Fragment() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     CoverLyricsScreen(
                         lyricsViewModel,
                         playerViewModel,

@@ -46,7 +46,7 @@ import com.music.app.extensions.isLandscape
 import com.music.app.extensions.keepScreenOn
 import com.music.app.extensions.launchAndRepeatWithViewLifecycle
 import com.music.app.extensions.navigation.findActivityNavController
-import com.music.app.extensions.resources.BOOMING_ANIM_TIME
+import com.music.app.extensions.resources.MUSIC_ANIM_TIME
 import com.music.app.ui.adapters.pager.CustomFragmentStatePagerAdapter
 import com.music.app.ui.component.base.AbsPlayerFragment
 import com.music.app.ui.component.transform.CarouselPagerTransformer
@@ -820,7 +820,7 @@ class CoverPagerFragment : Fragment(R.layout.fragment_player_album_cover),
             ObjectAnimator.ofFloat(binding.coverLyricsFragment, View.ALPHA, 1f),
             ObjectAnimator.ofFloat(binding.viewPager, View.ALPHA, 0f)
         )
-        animatorSet.duration = BOOMING_ANIM_TIME
+        animatorSet.duration = MUSIC_ANIM_TIME
         animatorSet.doOnEnd {
             _binding?.viewPager?.isInvisible = true
             isAnimatingLyrics = false
@@ -860,7 +860,7 @@ class CoverPagerFragment : Fragment(R.layout.fragment_player_album_cover),
             ObjectAnimator.ofFloat(binding.coverLyricsFragment, View.ALPHA, 0f),
             ObjectAnimator.ofFloat(binding.viewPager, View.ALPHA, 1f)
         )
-        animatorSet.duration = BOOMING_ANIM_TIME
+        animatorSet.duration = MUSIC_ANIM_TIME
         animatorSet.doOnStart {
             _binding?.viewPager?.isInvisible = false
         }

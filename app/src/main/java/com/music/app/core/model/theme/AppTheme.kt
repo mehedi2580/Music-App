@@ -43,10 +43,10 @@ class AppTheme private constructor(
         get() = if (isBlackTheme) R.style.BlackThemeOverlay else null
 
     enum class Mode(@StyleRes val themeRes: Int) {
-        Light(R.style.Theme_Booming_Light),
-        Dark(R.style.Theme_Booming),
-        Black(R.style.Theme_Booming_Black),
-        FollowSystem(R.style.Theme_Booming_FollowSystem)
+        Light(R.style.Theme_Music_Light),
+        Dark(R.style.Theme_Music),
+        Black(R.style.Theme_Music_Black),
+        FollowSystem(R.style.Theme_Music_FollowSystem)
     }
 
     companion object {

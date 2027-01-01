@@ -379,7 +379,7 @@
     <string name="profiles_exported_successfully">Profilerna har exporterats.</string>
     <string name="import_profiles">Importera profiler</string>
     <string name="select_profiles_to_import">Välj profiler att importera:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Välj en fil som innehåller Music EQ-profiler.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Välj en fil som innehåller Music EQ-profiler.</string>
     <string name="imported_x_profiles">%d profiler har importerats.</string>
     <string name="no_profile_imported">Ingen profil importerad.</string>
     <string name="import_autoeq_profile">Importera AutoEq-profil</string>

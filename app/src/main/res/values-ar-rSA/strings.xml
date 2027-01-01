@@ -413,7 +413,7 @@
     <string name="profiles_exported_successfully">تم تصدير ملفات التعريف بنجاح.</string>
     <string name="import_profiles">استيراد ملفات التعريف</string>
     <string name="select_profiles_to_import">اختر ملفات التعريف المراد استيرادها:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">اختر ملفًا يحتوي على ملفات تعريف معادل Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">اختر ملفًا يحتوي على ملفات تعريف معادل Music.</string>
     <string name="imported_x_profiles">تم استيراد %d ملف تعريف.</string>
     <string name="no_profile_imported">لم يُستورد أي ملف تعريف.</string>
     <string name="import_autoeq_profile">استيراد ملف تعريف المعادلة التلقائية</string>

@@ -381,7 +381,7 @@
     <string name="profiles_exported_successfully">Profiller başarıyla dışa aktarıldı.</string>
     <string name="import_profiles">Profilleri içe aktar</string>
     <string name="select_profiles_to_import">İçe aktarılacak profilleri seçin:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Music EQ Profillerini içeren bir dosya seçin.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Music EQ Profillerini içeren bir dosya seçin.</string>
     <string name="imported_x_profiles">İçe aktarılan %d profili.</string>
     <string name="no_profile_imported">Profil içe aktarılmadı.</string>
     <string name="import_autoeq_profile">İçe aktarılan AutoEq profili</string>

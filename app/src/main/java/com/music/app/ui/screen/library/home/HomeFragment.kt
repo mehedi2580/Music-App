@@ -46,7 +46,7 @@ import com.music.app.extensions.requestView
 import com.music.app.extensions.topLevelTransition
 import com.music.app.ui.IScrollHelper
 import com.music.app.ui.component.base.AbsMainActivityFragment
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import com.music.app.util.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -64,7 +64,7 @@ class HomeFragment : AbsMainActivityFragment(), IScrollHelper {
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     HomeScreen(
                         onActionClick = { type ->
                             findNavController().navigate(R.id.nav_detail_list, detailArgs(type))

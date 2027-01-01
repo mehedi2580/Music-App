@@ -373,7 +373,7 @@
     <string name="profiles_exported_successfully">プロファイルが正常にエクスポートされました。</string>
     <string name="import_profiles">インポートされたプロファイル</string>
     <string name="select_profiles_to_import">インポートするプロファイルを選択:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Musicイコライザプロファイルを含むファイルを選択します。</string>
+    <string name="select_a_file_containing_music_eq_profiles">Musicイコライザプロファイルを含むファイルを選択します。</string>
     <string name="imported_x_profiles">%d プロファイルをインポートしました。</string>
     <string name="no_profile_imported">インポートされたプロファイルはありません。</string>
     <string name="import_autoeq_profile">AutoEqプロファイルのインポート</string>

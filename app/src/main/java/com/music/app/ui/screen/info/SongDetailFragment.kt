@@ -82,7 +82,7 @@ import com.music.app.ui.component.compose.SmallHeader
 import com.music.app.ui.component.compose.TitledCard
 import com.music.app.ui.screen.lyrics.LyricsEditorFragmentArgs
 import com.music.app.ui.screen.tageditor.SongTagEditorActivity
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.compose.viewmodel.koinViewModel
 
 data class SongInfoUiState(
@@ -120,7 +120,7 @@ class SongDetailFragment : BottomSheetDialogFragment() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     SongInfoScreen(
                         song = song,
                         onLyricsEditorClick = {

@@ -22,7 +22,7 @@ import androidx.preference.ListPreference
 import androidx.preference.PreferenceDialogFragmentCompat
 import com.music.app.extensions.withArgs
 import com.music.app.ui.component.compose.DialogListItemWithRadio
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 
 open class SingleSelectionDialog : PreferenceDialogFragmentCompat() {
 
@@ -78,7 +78,7 @@ open class SingleSelectionDialog : PreferenceDialogFragmentCompat() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.wrapContentHeight()

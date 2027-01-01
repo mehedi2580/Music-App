@@ -32,7 +32,7 @@ import com.music.app.extensions.extra
 import com.music.app.extensions.hasS
 import com.music.app.extensions.observeKeyAsState
 import com.music.app.ui.component.base.AbsBaseActivity
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import com.music.app.util.GENERAL_THEME
 import com.music.app.util.GeneralTheme
 import com.music.app.util.MATERIAL_YOU
@@ -66,7 +66,7 @@ class OnboardActivity : AbsBaseActivity() {
                 }.ifEmpty { OnboardStep.entries }
             }
 
-            BoomingMusicTheme(
+            MusicTheme(
                 darkTheme = when (generalTheme) {
                     GeneralTheme.LIGHT -> false
                     GeneralTheme.DARK -> true

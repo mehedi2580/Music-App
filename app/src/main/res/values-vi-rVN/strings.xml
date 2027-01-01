@@ -373,7 +373,7 @@
     <string name="profiles_exported_successfully">Cấu hình đã được xuất thành công.</string>
     <string name="import_profiles">Nhập cấu hình</string>
     <string name="select_profiles_to_import">Chọn cấu hình để nhập:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Chọn một tệp chứa các cấu hình EQ của Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Chọn một tệp chứa các cấu hình EQ của Music.</string>
     <string name="imported_x_profiles">Đã nhập %d hồ sơ.</string>
     <string name="no_profile_imported">No profile imported.</string>
     <string name="import_autoeq_profile">Import AutoEq profile</string>

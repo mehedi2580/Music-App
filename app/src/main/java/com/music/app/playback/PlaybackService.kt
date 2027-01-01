@@ -82,7 +82,7 @@ import com.music.app.playback.library.MediaIDs
 import com.music.app.playback.processor.BalanceAudioProcessor
 import com.music.app.playback.processor.ReplayGainAudioProcessor
 import com.music.app.playback.renderer.AlacWorkaroundCodecSelector
-import com.music.app.playback.renderer.BoomingMusicRenderersFactory
+import com.music.app.playback.renderer.MusicRenderersFactory
 import com.music.app.util.CLEAR_QUEUE_ON_COMPLETION
 import com.music.app.util.ENABLE_HISTORY
 import com.music.app.util.IGNORE_AUDIO_FOCUS
@@ -166,7 +166,7 @@ class PlaybackService :
         override suspend fun snapshot(needs: Set<WidgetData>) = buildPlaybackState(needs)
     })
 
-    private val playerThread = HandlerThread("Booming-ExoPlayer", Process.THREAD_PRIORITY_AUDIO)
+    private val playerThread = HandlerThread("Music-ExoPlayer", Process.THREAD_PRIORITY_AUDIO)
     private val balanceProcessor: BalanceAudioProcessor by inject()
     private val replayGainProcessor: ReplayGainAudioProcessor by inject()
 
@@ -276,7 +276,7 @@ class PlaybackService :
                         .build(), handleAudioFocus
                 )
                 .setRenderersFactory(
-                    BoomingMusicRenderersFactory(this, balanceProcessor, replayGainProcessor)
+                    MusicRenderersFactory(this, balanceProcessor, replayGainProcessor)
                         .setEnableAudioFloatOutput(equalizerManager.soundSettings.value.audioFloatOutput)
                         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                         .setMediaCodecSelector(AlacWorkaroundCodecSelector())

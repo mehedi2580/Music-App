@@ -103,7 +103,7 @@ import com.music.app.ui.component.compose.EmptyViewDefaults
 import com.music.app.ui.component.compose.ObserveAsEvent
 import com.music.app.ui.component.compose.menu.MenuItem
 import com.music.app.ui.component.compose.menu.TopAppBarMenu
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.compose.viewmodel.koinActivityViewModel
 
@@ -123,7 +123,7 @@ class BackupActivity : AbsThemeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            BoomingMusicTheme {
+            MusicTheme {
                 BackupScreen(onBack = { finish() })
             }
         }

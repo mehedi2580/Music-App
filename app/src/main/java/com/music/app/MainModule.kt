@@ -21,7 +21,7 @@ import androidx.preference.PreferenceManager
 import androidx.room.Room
 import com.music.app.coil.CustomArtistImageManager
 import com.music.app.coil.CustomPlaylistImageManager
-import com.music.app.core.BoomingDatabase
+import com.music.app.core.MusicDatabase
 import com.music.app.core.MediaEventBus
 import com.music.app.core.audio.AudioOutputObserver
 import com.music.app.core.storage.StorageAccessManager
@@ -161,45 +161,45 @@ private val mainModule = module {
 
 private val roomModule = module {
     single {
-        Room.databaseBuilder(androidContext(), BoomingDatabase::class.java, "music_database.db")
+        Room.databaseBuilder(androidContext(), MusicDatabase::class.java, "music_database.db")
             .addMigrations(
-                BoomingDatabase.MIGRATION_1_2,
-                BoomingDatabase.MIGRATION_2_3,
-                BoomingDatabase.MIGRATION_3_4,
-                BoomingDatabase.MIGRATION_4_5,
-                BoomingDatabase.MIGRATION_5_6,
-                BoomingDatabase.MIGRATION_6_7,
-                BoomingDatabase.MIGRATION_7_8
+                MusicDatabase.MIGRATION_1_2,
+                MusicDatabase.MIGRATION_2_3,
+                MusicDatabase.MIGRATION_3_4,
+                MusicDatabase.MIGRATION_4_5,
+                MusicDatabase.MIGRATION_5_6,
+                MusicDatabase.MIGRATION_6_7,
+                MusicDatabase.MIGRATION_7_8
             )
             .build()
     }
 
     factory {
-        get<BoomingDatabase>().playlistDao()
+        get<MusicDatabase>().playlistDao()
     }
 
     factory {
-        get<BoomingDatabase>().playCountDao()
+        get<MusicDatabase>().playCountDao()
     }
 
     factory {
-        get<BoomingDatabase>().historyDao()
+        get<MusicDatabase>().historyDao()
     }
 
     factory {
-        get<BoomingDatabase>().queueDao()
+        get<MusicDatabase>().queueDao()
     }
 
     factory {
-        get<BoomingDatabase>().inclExclDao()
+        get<MusicDatabase>().inclExclDao()
     }
 
     factory {
-        get<BoomingDatabase>().lyricsDao()
+        get<MusicDatabase>().lyricsDao()
     }
 
     factory {
-        get<BoomingDatabase>().autoEqDao()
+        get<MusicDatabase>().autoEqDao()
     }
 }
 

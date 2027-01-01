@@ -200,7 +200,7 @@ fun AboutScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
-            item { BoomingMusicHeader(version = appVersion) }
+            item { MusicHeader(version = appVersion) }
 
             item { AboutSectionTitle(stringResource(R.string.author)) }
 
@@ -258,7 +258,7 @@ fun AboutScreen(
 }
 
 @Composable
-private fun BoomingMusicHeader(version: String) {
+private fun MusicHeader(version: String) {
     val context = LocalContext.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -269,7 +269,7 @@ private fun BoomingMusicHeader(version: String) {
             color = LocalContentColor.current.copy(alpha = 0.1f)
         ) {
             Icon(
-                painter = painterResource(R.drawable.boomingmusic_logo_monochrome),
+                painter = painterResource(R.drawable.music_logo_monochrome),
                 tint = LocalContentColor.current,
                 contentDescription = null,
                 modifier = Modifier.size(88.dp)

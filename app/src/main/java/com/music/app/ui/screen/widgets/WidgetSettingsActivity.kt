@@ -31,7 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.lifecycleScope
-import com.music.app.core.appwidgets.BoomingWidget
+import com.music.app.core.appwidgets.MusicWidget
 import com.music.app.core.appwidgets.WidgetUpdater
 import com.music.app.core.appwidgets.config.WidgetConfig
 import com.music.app.core.appwidgets.config.WidgetConfigStore
@@ -41,7 +41,7 @@ import com.music.app.core.appwidgets.widgetsByReceiver
 import com.music.app.ui.component.base.AbsThemeActivity
 import com.music.app.ui.component.compose.CollapsibleAppBarScaffold
 import com.music.app.ui.component.compose.DialogListItemWithRadio
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import com.music.app.util.Preferences
 import kotlinx.coroutines.launch
 
@@ -67,7 +67,7 @@ class WidgetSettingsActivity : AbsThemeActivity() {
         val stored = WidgetConfigStore.read(this, appWidgetId, widget.settings)
 
         setContent {
-            BoomingMusicTheme {
+            MusicTheme {
                 CollapsibleAppBarScaffold(
                     title = info.loadLabel(packageManager),
                     headerMode = Preferences.appBarMode,
@@ -84,7 +84,7 @@ class WidgetSettingsActivity : AbsThemeActivity() {
         }
     }
 
-    private fun apply(widget: BoomingWidget, appWidgetId: Int, config: WidgetConfig) {
+    private fun apply(widget: MusicWidget, appWidgetId: Int, config: WidgetConfig) {
         WidgetConfigStore.write(this, appWidgetId, widget.settings, config)
         lifecycleScope.launch {
             // What a widget collects depends on these settings, so the state is rebuilt first

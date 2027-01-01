@@ -25,7 +25,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.music.app.R
 import com.music.app.core.model.action.SongClickBehavior
 import com.music.app.ui.component.compose.DialogListItemWithRadio
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import com.music.app.util.Preferences
 
 class SongClickActionPreferenceDialog : DialogFragment() {
@@ -39,7 +39,7 @@ class SongClickActionPreferenceDialog : DialogFragment() {
                         ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
                     )
                     setContent {
-                        BoomingMusicTheme {
+                        MusicTheme {
                             var selectedAction by remember {
                                 mutableStateOf(Preferences.songClickAction)
                             }

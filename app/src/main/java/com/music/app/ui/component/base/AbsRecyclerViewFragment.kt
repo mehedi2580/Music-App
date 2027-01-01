@@ -38,7 +38,7 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.music.app.R
 import com.music.app.core.model.MediaEvent
 import com.music.app.databinding.FragmentMainRecyclerBinding
-import com.music.app.extensions.createBoomingMusicBalloon
+import com.music.app.extensions.createMusicBalloon
 import com.music.app.extensions.dp
 import com.music.app.extensions.launchAndRepeatWithViewLifecycle
 import com.music.app.extensions.resources.createFastScroller
@@ -148,7 +148,7 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         _binding?.shuffleButton?.doOnLayout {
             viewLifecycleOwner.lifecycleScope.launch {
                 delay(1000)
-                val balloon = createBoomingMusicBalloon("shuffle_button_tip") {
+                val balloon = createMusicBalloon("shuffle_button_tip") {
                     setDismissWhenClicked(true)
                     setText(getString(R.string.shuffle_button_tip))
                 }

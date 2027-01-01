@@ -397,7 +397,7 @@
     <string name="profiles_exported_successfully">Wyeksportowano profile</string>
     <string name="import_profiles">Importuj profile</string>
     <string name="select_profiles_to_import">Wybierz profile do importu:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Wybierz plik zawierający profile EQ Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Wybierz plik zawierający profile EQ Music.</string>
     <string name="imported_x_profiles">Zaimportowano %d profili.</string>
     <string name="no_profile_imported">Nie zaimportowano profilu.</string>
     <string name="import_autoeq_profile">Importuj profil AutoEq</string>

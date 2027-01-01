@@ -67,7 +67,7 @@ import com.music.app.extensions.withArgs
 import com.music.app.ui.component.compose.BottomSheetDialogSurface
 import com.music.app.ui.component.compose.TipView
 import com.music.app.ui.screen.library.LibraryViewModel
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class ScrobblingServiceLoginFragment : BottomSheetDialogFragment() {
@@ -93,7 +93,7 @@ class ScrobblingServiceLoginFragment : BottomSheetDialogFragment() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     LoginScreen(service, viewModel)
                 }
             }

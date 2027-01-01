@@ -97,7 +97,7 @@ import com.music.app.ui.component.compose.BottomSheetDialogSurface
 import com.music.app.ui.component.compose.EmptyView
 import com.music.app.ui.component.compose.MediaImage
 import com.music.app.ui.screen.library.LibraryViewModel
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 sealed class AddToPlaylistUiState(open val isLoading: Boolean) {
@@ -134,7 +134,7 @@ class AddToPlaylistDialog : BottomSheetDialogFragment() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     AddToPlaylistScreen(
                         songs = songs,
                         onCreatePlaylistClick = {

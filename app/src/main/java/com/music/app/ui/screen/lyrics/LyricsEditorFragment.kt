@@ -27,7 +27,7 @@ import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import com.music.app.extensions.materialSharedAxis
-import com.music.app.ui.theme.BoomingMusicTheme
+import com.music.app.ui.theme.MusicTheme
 
 class LyricsEditorFragment : Fragment() {
 
@@ -44,7 +44,7 @@ class LyricsEditorFragment : Fragment() {
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
             )
             setContent {
-                BoomingMusicTheme {
+                MusicTheme {
                     LyricsEditorScreen(
                         song = song,
                         onBackClick = {

@@ -31,10 +31,10 @@ import com.music.app.data.local.room.SongEntity
         LyricsEntity::class,
         AutoEqEntity::class
     ],
-    version = BoomingDatabase.VERSION,
+    version = MusicDatabase.VERSION,
     exportSchema = false
 )
-abstract class BoomingDatabase : RoomDatabase() {
+abstract class MusicDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun playCountDao(): PlayCountDao
     abstract fun historyDao(): HistoryDao

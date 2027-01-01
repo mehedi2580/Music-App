@@ -87,7 +87,7 @@ import me.zhanghai.android.fastscroll.FastScroller
 import me.zhanghai.android.fastscroll.FastScrollerBuilder
 import com.google.android.material.R as M3R
 
-const val BOOMING_ANIM_TIME = 350L
+const val MUSIC_ANIM_TIME = 350L
 
 val View.backgroundColor: Int
     get() = (background as? ColorDrawable)?.color
@@ -131,7 +131,7 @@ fun View.show(animate: Boolean = false, onCompleted: AnimationCompleted? = null)
         }
         this.animate()
             .alpha(1f)
-            .setDuration(BOOMING_ANIM_TIME)
+            .setDuration(MUSIC_ANIM_TIME)
             .withStartAction {
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 isVisible = true
@@ -155,7 +155,7 @@ fun View.hide(animate: Boolean = false, onCompleted: AnimationCompleted? = null)
         }
         this.animate()
             .alpha(0f)
-            .setDuration(BOOMING_ANIM_TIME)
+            .setDuration(MUSIC_ANIM_TIME)
             .withStartAction {
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
             }
@@ -481,7 +481,7 @@ fun NavigationBarView.show(onCompleted: AnimationCompleted? = null) {
     drawable.setBounds(left, parent.height, right, parent.height + height)
     parent.overlay.add(drawable)
     val animator = ValueAnimator.ofInt(parent.height, top).apply {
-        duration = BOOMING_ANIM_TIME
+        duration = MUSIC_ANIM_TIME
         interpolator = AnimationUtils.loadInterpolator(context, android.R.interpolator.accelerate_decelerate)
         addUpdateListener {
             val newTop = it.animatedValue as Int
@@ -526,7 +526,7 @@ fun NavigationBarView.hide(onCompleted: AnimationCompleted? = null) {
     parent.overlay.add(drawable)
     isGone = true
     val animator = ValueAnimator.ofInt(top, parent.height).apply {
-        duration = BOOMING_ANIM_TIME
+        duration = MUSIC_ANIM_TIME
         interpolator = AnimationUtils.loadInterpolator(context, android.R.interpolator.accelerate_decelerate)
         addUpdateListener {
             val newTop = it.animatedValue as Int
@@ -567,7 +567,7 @@ fun BaseProgressIndicator<*>.setWavy(isWavy: Boolean) {
     }
 
     val animator = ValueAnimator.ofInt(oldAmplitude, newAmplitude).apply {
-        duration = BOOMING_ANIM_TIME
+        duration = MUSIC_ANIM_TIME
         interpolator = DecelerateInterpolator()
         addUpdateListener {
             waveAmplitude = it.animatedValue as Int
@@ -620,7 +620,7 @@ fun Slider.setTrackingTouchListener(
     })
 }
 
-inline fun Context.createBoomingMusicBalloon(
+inline fun Context.createMusicBalloon(
     tooltipId: String,
     lifecycleOwner: LifecycleOwner,
     crossinline block: Balloon.Builder.() -> Unit
@@ -665,7 +665,7 @@ fun BottomSheetBehavior<*>.cancelPeekHeightAnimation() {
 fun BottomSheetBehavior<*>.peekHeightAnimate(value: Int): Animator {
     peekHeightAnimators.remove(this)?.cancel()
     val animator = ObjectAnimator.ofInt(this, "peekHeight", value).apply {
-        duration = BOOMING_ANIM_TIME
+        duration = MUSIC_ANIM_TIME
     }
     peekHeightAnimators[this] = animator
     animator.doOnEnd {

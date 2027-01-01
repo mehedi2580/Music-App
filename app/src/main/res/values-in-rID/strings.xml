@@ -373,7 +373,7 @@
     <string name="profiles_exported_successfully">Profil berhasil diekspor.</string>
     <string name="import_profiles">Impor profil</string>
     <string name="select_profiles_to_import">Pilih profil yang ingin diimpor:</string>
-    <string name="select_a_file_containing_booming_eq_profiles">Pilih file yang berisi Profil EQ Music.</string>
+    <string name="select_a_file_containing_music_eq_profiles">Pilih file yang berisi Profil EQ Music.</string>
     <string name="imported_x_profiles">%d profil berhasil diimpor.</string>
     <string name="no_profile_imported">Tidak ada profil yang diimpor.</string>
     <string name="import_autoeq_profile">Impor profil AutoEq</string>
