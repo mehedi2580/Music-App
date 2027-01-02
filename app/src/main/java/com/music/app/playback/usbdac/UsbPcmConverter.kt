@@ -17,7 +17,9 @@
 
 package com.music.app.playback.usbdac
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import dev.usbdac.RatePolicy
 import dev.usbdac.StreamRequest
 import java.nio.ByteBuffer
@@ -29,6 +31,7 @@ import kotlin.math.round
  * Pure PCM format packing, stream candidate planning, and perceptual volume
  * mapping utilities for Direct USB DAC (`dev.usbdac`) output.
  */
+@OptIn(UnstableApi::class)
 object UsbPcmConverter {
 
     /** Conservative IEM-safe default volume level (30%). */

@@ -18,8 +18,10 @@
 package com.music.app.playback.usbdac
 
 import android.media.AudioDeviceInfo
+import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.Format
@@ -254,10 +256,12 @@ internal class UsbDirectRoutingAudioSink(
         direct.setVolume(volume)
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     override fun setOffloadMode(offloadMode: Int) {
         normal.setOffloadMode(offloadMode)
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     override fun setOffloadDelayPadding(delayInFrames: Int, paddingInFrames: Int) {
         normal.setOffloadDelayPadding(delayInFrames, paddingInFrames)
     }
