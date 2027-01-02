@@ -45,10 +45,12 @@ class ThemePreference @JvmOverloads constructor(
         GeneralTheme.AUTO to R.id.systemDefault
     )
 
+    init {
+        isSelectable = false
+    }
+
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
-        // Disable ripple effect
-        holder.itemView.background = null
 
         val generalTheme = Preferences.generalTheme
         widgetView = holder.findViewById(android.R.id.widget_frame)

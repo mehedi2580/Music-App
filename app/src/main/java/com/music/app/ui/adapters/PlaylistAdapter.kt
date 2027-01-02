@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.music.app.R
 import com.music.app.coil.playlistImage
 import com.music.app.data.local.room.PlaylistWithSongs
+import com.music.app.extensions.isActivated
 import com.music.app.extensions.media.asNumberOfSongs
 import com.music.app.ui.IPlaylistCallback
 import com.music.app.ui.component.base.AbsMultiSelectAdapter
@@ -83,8 +84,8 @@ class PlaylistAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val playlist = dataSet[position]
         val isChecked = isChecked(playlist)
-        holder.itemView.isActivated = isChecked
-        holder.menu?.isGone = isChecked
+        holder.isActivated = isChecked
+        holder.menu?.isGone = isChecked && holder.selectionCheck == null
         holder.title?.text = playlist.playlistEntity.playlistName
         if (holder.text != null) {
             holder.text.text = playlist.songCount.asNumberOfSongs(holder.itemView.context)

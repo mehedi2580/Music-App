@@ -78,9 +78,11 @@ import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.screen.library.home.HomeViewModel
 import com.music.app.ui.screen.library.search.SearchFragment
 import com.music.app.ui.screen.profile.ExpressiveLibraryMenuPopover
+import com.music.app.ui.screen.profile.FloatingMultiSelectActionBar
 import com.music.app.ui.screen.profile.FloatingTopBarActionsPill
 import com.music.app.ui.screen.profile.InlineSearchable
 import com.music.app.ui.screen.profile.LibraryMenuSession
+import com.music.app.ui.screen.profile.MultiSelectBarSession
 import com.music.app.ui.screen.profile.ProfileBottomSheetDialogFragment
 import com.music.app.ui.screen.profile.ProfileStore
 import com.music.app.ui.screen.update.UpdateDialog
@@ -105,12 +107,34 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
     private var isInlineSearchActive by mutableStateOf(false)
     private var isActionModeActive by mutableStateOf(false)
     private var activeLibraryMenu by mutableStateOf<LibraryMenuSession?>(null)
+    private var activeMultiSelectSession by mutableStateOf<MultiSelectBarSession?>(null)
+    private var activeMultiSelectOwner: Any? = null
     private var libraryMenuAnchor by mutableStateOf<Rect?>(null)
     private var expressiveMenuHost: FrameLayout? = null
     private var previousDestinationId: Int? = null
 
     fun onInlineSearchStateChanged(active: Boolean) {
         isInlineSearchActive = active
+    }
+
+    fun showMultiSelectBar(owner: Any, session: MultiSelectBarSession) {
+        if (activeMultiSelectOwner != null && activeMultiSelectOwner !== owner) {
+            activeMultiSelectSession?.onClose?.invoke()
+        }
+        activeLibraryMenu = null
+        activeMultiSelectOwner = owner
+        activeMultiSelectSession = session
+    }
+
+    fun clearMultiSelectBar(owner: Any) {
+        if (activeMultiSelectOwner === owner) {
+            activeMultiSelectOwner = null
+            activeMultiSelectSession = null
+        }
+    }
+
+    fun dismissActiveMultiSelect() {
+        activeMultiSelectSession?.onClose?.invoke()
     }
 
     private fun closeActiveInlineSearch() {
@@ -127,6 +151,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
 
         updateTabs()
         setupTopActionsPill()
+        setupMultiSelectBar()
         setupExpressiveMenuOverlay()
         setupNavigationController()
 
@@ -140,6 +165,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
         super.onActionModeStarted(mode)
         isActionModeActive = true
         activeLibraryMenu = null
+        dismissActiveMultiSelect()
     }
 
     override fun onActionModeFinished(mode: ActionMode?) {
@@ -220,6 +246,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                         topBarOffset = topBarOffset,
                         onSearchClick = {
                             activeLibraryMenu = null
+                            dismissActiveMultiSelect()
                             val searchable = currentFragment(R.id.fragment_container) as? InlineSearchable
                             if (searchable != null) {
                                 val nextActive = !searchable.isInlineSearchActive()
@@ -233,6 +260,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                             }
                         },
                         onMenuClick = {
+                            dismissActiveMultiSelect()
                             val libraryFragment =
                                 currentFragment(R.id.fragment_container) as? AbsRecyclerViewFragment<*, *>
                             val session = libraryFragment?.createLibraryMenuSession()
@@ -246,6 +274,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                         },
                         onProfileClick = {
                             activeLibraryMenu = null
+                            dismissActiveMultiSelect()
                             closeActiveInlineSearch()
                             ProfileBottomSheetDialogFragment.show(supportFragmentManager)
                         }
@@ -257,6 +286,37 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
             composeView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun setupMultiSelectBar() {
+        val barHost = findViewById<FrameLayout>(R.id.multi_select_bar_host) ?: return
+        barHost.removeAllViews()
+
+        val actionBarHeightDp = resolveActionBarHeightDp()
+
+        val composeView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                MusicTheme {
+                    val topOffset = if (isInlineSearchActive) {
+                        actionBarHeightDp + 58.dp
+                    } else {
+                        actionBarHeightDp + 4.dp
+                    }
+                    FloatingMultiSelectActionBar(
+                        session = activeMultiSelectSession,
+                        topOffset = topOffset
+                    )
+                }
+            }
+        }
+        barHost.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
@@ -295,14 +355,18 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
         )
     }
 
-    private fun resolveTopBarOffsetDp(): Dp {
+    private fun resolveActionBarHeightDp(): Dp {
         val typedValue = TypedValue()
         val actionBarPx = if (theme.resolveAttribute(android.R.attr.actionBarSize, typedValue, true)) {
             TypedValue.complexToDimensionPixelSize(typedValue.data, resources.displayMetrics)
         } else {
             64.dp(resources)
         }
-        val actionBarDp = actionBarPx / resources.displayMetrics.density
+        return (actionBarPx / resources.displayMetrics.density).dp
+    }
+
+    private fun resolveTopBarOffsetDp(): Dp {
+        val actionBarDp = resolveActionBarHeightDp().value
         return ((actionBarDp - 44f) / 2f).coerceAtLeast(4f).dp
     }
 
@@ -351,6 +415,7 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
                 return@addOnDestinationChangedListener
             }
             activeLibraryMenu = null
+            dismissActiveMultiSelect()
             isInlineSearchActive = false
             if (previousDestinationId == R.id.nav_settings && destination.id != R.id.nav_settings) {
                 libraryViewModel.invalidateAll()

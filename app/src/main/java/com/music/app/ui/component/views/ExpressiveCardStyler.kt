@@ -18,7 +18,9 @@
 package com.music.app.ui.component.views
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.DrawableRes
@@ -30,6 +32,7 @@ import androidx.preference.PreferenceScreen
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.music.app.R
+import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
 /**
@@ -37,6 +40,15 @@ import kotlin.math.roundToInt
  * list items and Preference rows using cached XML ripple drawables for 60/120 FPS scrolling.
  */
 object ExpressiveCardStyler {
+
+    private class AppliedCard(
+        val cacheKey: Int,
+        val backgroundRef: WeakReference<Drawable>
+    ) {
+        fun matches(key: Int, currentBackground: Drawable?): Boolean {
+            return cacheKey == key && currentBackground != null && backgroundRef.get() === currentBackground
+        }
+    }
 
     enum class CardSlot(@param:DrawableRes val backgroundRes: Int) {
         SINGLE(R.drawable.bg_expressive_card_single),
@@ -130,17 +142,24 @@ object ExpressiveCardStyler {
     /**
      * Applies only the segmented rounded card background without modifying layout margins
      * (used alongside [RecyclerView.ItemDecoration] so measure/layout passes never thrash).
+     * Verifies the actual background Drawable identity so AndroidX Preference rebinds that
+     * reset `itemView.background` back to `selectableItemBackground` on scroll or toggle
+     * are immediately detected and restored.
      */
     fun applyBackgroundOnly(view: View, slot: CardSlot) {
         val cacheKey = slot.ordinal + 1
-        if (view.getTag(R.id.tag_expressive_card_key) != cacheKey) {
-            view.setTag(R.id.tag_expressive_card_key, cacheKey)
+        val applied = view.getTag(R.id.tag_expressive_card_key) as? AppliedCard
+        if (applied == null || !applied.matches(cacheKey, view.background)) {
             val padStart = view.paddingStart
             val padTop = view.paddingTop
             val padEnd = view.paddingEnd
             val padBottom = view.paddingBottom
             view.setBackgroundResource(slot.backgroundRes)
             view.setPaddingRelative(padStart, padTop, padEnd, padBottom)
+            view.setTag(
+                R.id.tag_expressive_card_key,
+                AppliedCard(cacheKey, WeakReference(view.background))
+            )
         }
     }
 
@@ -149,8 +168,8 @@ object ExpressiveCardStyler {
      * when a ViewHolder is recycled.
      */
     fun clearCardStyle(view: View) {
-        val currentKey = view.getTag(R.id.tag_expressive_card_key)
-        if (currentKey == null) return
+        val currentTag = view.getTag(R.id.tag_expressive_card_key)
+        if (currentTag == null) return
         view.setTag(R.id.tag_expressive_card_key, null)
         val padStart = view.paddingStart
         val padTop = view.paddingTop
@@ -180,8 +199,8 @@ object ExpressiveCardStyler {
         val bPx = view.context.dpToPx(bottomMarginDp)
         val cacheKey = (slot.ordinal shl 24) xor (hPx shl 16) xor (tPx shl 8) xor bPx
 
-        if (view.getTag(R.id.tag_expressive_card_key) != cacheKey) {
-            view.setTag(R.id.tag_expressive_card_key, cacheKey)
+        val applied = view.getTag(R.id.tag_expressive_card_key) as? AppliedCard
+        if (applied == null || !applied.matches(cacheKey, view.background)) {
             // Preserve padding across setBackgroundResource on all Android versions.
             val padStart = view.paddingStart
             val padTop = view.paddingTop
@@ -189,6 +208,10 @@ object ExpressiveCardStyler {
             val padBottom = view.paddingBottom
             view.setBackgroundResource(slot.backgroundRes)
             view.setPaddingRelative(padStart, padTop, padEnd, padBottom)
+            view.setTag(
+                R.id.tag_expressive_card_key,
+                AppliedCard(cacheKey, WeakReference(view.background))
+            )
         }
 
         val lp = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
@@ -231,10 +254,7 @@ class ExpressivePreferenceCardDecoration(
         attachedRecyclerView = recyclerView
         rebuildVisibleList()
         recyclerView.addItemDecoration(this)
-        recyclerView.adapter?.let { adapter ->
-            observedAdapter = adapter
-            adapter.registerAdapterDataObserver(observer)
-        }
+        ensureObservedAdapter(recyclerView)
     }
 
     fun detach() {
@@ -244,6 +264,16 @@ class ExpressivePreferenceCardDecoration(
         observedAdapter = null
         attachedRecyclerView?.removeItemDecoration(this)
         attachedRecyclerView = null
+    }
+
+    private fun ensureObservedAdapter(recyclerView: RecyclerView) {
+        val currentAdapter = recyclerView.adapter
+        if (currentAdapter === observedAdapter) return
+        observedAdapter?.let { prev ->
+            runCatching { prev.unregisterAdapterDataObserver(observer) }
+        }
+        observedAdapter = currentAdapter
+        currentAdapter?.registerAdapterDataObserver(observer)
     }
 
     private fun refresh() {
@@ -257,12 +287,36 @@ class ExpressivePreferenceCardDecoration(
         visiblePreferences = list
     }
 
+    override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+        ensureObservedAdapter(parent)
+        val expectedCount = parent.adapter?.itemCount ?: 0
+        if (visiblePreferences.size != expectedCount) {
+            rebuildVisibleList()
+        }
+        // AndroidX Preference.onBindViewHolder resets itemView.background to its cached
+        // mBackground whenever a ViewHolder is recycled on scroll or rebound in-place
+        // (e.g. toggling a switch). Enforcing here right before RecyclerView draws
+        // children guarantees zero missing cards and zero flicker with O(1) pointer checks.
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i) ?: continue
+            val position = parent.getChildAdapterPosition(child)
+            if (position == RecyclerView.NO_POSITION) continue
+            val slot = slotForPosition(position)
+            if (slot != null) {
+                ExpressiveCardStyler.applyBackgroundOnly(child, slot)
+            } else {
+                ExpressiveCardStyler.clearCardStyle(child)
+            }
+        }
+    }
+
     override fun getItemOffsets(
         outRect: Rect,
         view: View,
         parent: RecyclerView,
         state: RecyclerView.State
     ) {
+        ensureObservedAdapter(parent)
         val position = parent.getChildAdapterPosition(view)
         if (position == RecyclerView.NO_POSITION) {
             outRect.setEmpty()
@@ -294,6 +348,14 @@ class ExpressivePreferenceCardDecoration(
         outRect.right = horizontalPx
         outRect.top = if (hasPrev) innerGapPx else topGroupPx
         outRect.bottom = if (hasNext) innerGapPx else bottomGroupPx
+    }
+
+    private fun slotForPosition(position: Int): ExpressiveCardStyler.CardSlot? {
+        val pref = visiblePreferences.getOrNull(position) ?: return null
+        if (!isCardPreference(pref)) return null
+        val hasPrev = visiblePreferences.getOrNull(position - 1)?.let(::isCardPreference) == true
+        val hasNext = visiblePreferences.getOrNull(position + 1)?.let(::isCardPreference) == true
+        return ExpressiveCardStyler.slotForNeighbors(hasPrev, hasNext)
     }
 
     private fun isCardPreference(pref: Preference): Boolean {

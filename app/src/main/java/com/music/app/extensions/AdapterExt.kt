@@ -94,6 +94,7 @@ var MediaEntryViewHolder.isActivated: Boolean
         } else {
             itemView.isActivated = activated
         }
+        selectionCheck?.visibility = if (activated) android.view.View.VISIBLE else android.view.View.GONE
     }
 
 val RecyclerView.Adapter<*>?.isNullOrEmpty: Boolean

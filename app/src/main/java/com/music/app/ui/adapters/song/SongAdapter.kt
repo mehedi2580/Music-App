@@ -1726,7 +1726,7 @@ open class SongAdapter(
         val song: Song = dataSet[position]
         val isChecked = isChecked(song)
         holder.isActivated = isChecked
-        holder.menu?.isGone = isChecked
+        holder.menu?.isGone = isChecked && holder.selectionCheck == null
         holder.title?.text = getSongTitle(song)
         holder.text?.text = getSongText(song)
         bindPlayingIndicator(holder, song, isChecked)

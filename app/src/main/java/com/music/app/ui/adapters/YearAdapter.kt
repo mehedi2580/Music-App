@@ -76,7 +76,7 @@ class YearAdapter(
         val isChecked = isChecked(year)
         holder.isActivated = isChecked
 
-        holder.menu?.isGone = isChecked
+        holder.menu?.isGone = isChecked && holder.selectionCheck == null
         holder.title?.text = year.name
         holder.text?.text = year.songCount.asNumberOfSongs(holder.itemView.context)
 

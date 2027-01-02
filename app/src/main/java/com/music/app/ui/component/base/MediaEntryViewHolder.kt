@@ -42,6 +42,7 @@ open class MediaEntryViewHolder(itemView: View) : RecyclerView.ViewHolder(itemVi
     val dragView: View? = itemView.findViewById(R.id.drag_view)
     val paletteColorContainer: View? = itemView.findViewById(R.id.palette_color_container)
     val playingEq: PlayingEqBarsView? = itemView.findViewById(R.id.playing_eq)
+    val selectionCheck: ImageView? = itemView.findViewById(R.id.selection_check)
     /** Title color from the layout, captured before any bind so the
      * playing-song highlight can be removed cleanly on recycle. */
     val defaultTitleColor: Int? = title?.currentTextColor

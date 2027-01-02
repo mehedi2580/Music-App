@@ -19,12 +19,21 @@ package com.music.app.ui.component.base
 
 import android.view.ActionMode
 import android.view.Menu
+import android.view.MenuInflater
 import android.view.MenuItem
+import android.view.View
+import android.widget.PopupMenu
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.MenuRes
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.RecyclerView
+import com.music.app.MainActivity
 import com.music.app.R
+import com.music.app.ui.screen.profile.MultiSelectBarAction
+import com.music.app.ui.screen.profile.MultiSelectBarSession
+import com.music.app.ui.screen.profile.isDestructiveMultiSelectAction
+import com.music.app.ui.screen.profile.partitionMultiSelectActions
+import com.music.app.ui.screen.profile.resolveMultiSelectActionIcon
 
 abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
     private val activity: FragmentActivity, @MenuRes protected var menuRes: Int
@@ -61,6 +70,7 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
         clearChecked()
         actionMode = null
         onBackPressedCallback.remove()
+        (activity as? MainActivity)?.clearMultiSelectBar(this)
     }
 
     private fun checkAll() {
@@ -100,21 +110,126 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
     }
 
     private fun clearChecked() {
-        checked.clear()
-        notifyDataSetChanged()
+        if (checked.isNotEmpty()) {
+            checked.clear()
+            notifyDataSetChanged()
+        }
     }
 
     private fun updateCab() {
+        val mainActivity = activity as? MainActivity
         if (actionMode == null) {
-            actionMode = activity.startActionMode(this)
+            actionMode = if (mainActivity != null) {
+                ExpressiveSelectionActionMode(mainActivity).also { mode ->
+                    onCreateActionMode(mode, mode.menu)
+                    onPrepareActionMode(mode, mode.menu)
+                }
+            } else {
+                activity.startActionMode(this)
+            }
             activity.onBackPressedDispatcher.addCallback(onBackPressedCallback)
         }
         val size = checked.size
         when {
             size <= 0 -> actionMode?.finish()
-            size == 1 -> actionMode?.title = getName(checked.single())
-            else -> actionMode?.title = activity.getString(R.string.x_selected, size)
+            size == 1 -> {
+                actionMode?.title = getName(checked.single())
+                publishFloatingBarIfNeeded(mainActivity, size)
+            }
+            else -> {
+                actionMode?.title = activity.getString(R.string.x_selected, size)
+                publishFloatingBarIfNeeded(mainActivity, size)
+            }
         }
+    }
+
+    private fun publishFloatingBarIfNeeded(mainActivity: MainActivity?, selectedCount: Int) {
+        val mode = actionMode as? ExpressiveSelectionActionMode ?: return
+        val host = mainActivity ?: return
+        val menu = mode.menu
+        val actions = ArrayList<MultiSelectBarAction>(menu.size())
+        for (i in 0 until menu.size()) {
+            val item = menu.getItem(i)
+            if (!item.isVisible || !item.isEnabled) continue
+            val label = item.title?.toString()?.takeIf { it.isNotBlank() } ?: continue
+            actions += MultiSelectBarAction(
+                id = item.itemId,
+                title = label,
+                iconRes = resolveMultiSelectActionIcon(item.itemId),
+                isDestructive = isDestructiveMultiSelectAction(item.itemId)
+            )
+        }
+        val partitioned = partitionMultiSelectActions(actions)
+        host.showMultiSelectBar(
+            owner = this,
+            session = MultiSelectBarSession(
+                selectedCount = selectedCount,
+                primaryActions = partitioned.primary,
+                overflowActions = partitioned.overflow,
+                onActionClick = { actionId ->
+                    val item = mode.menu.findItem(actionId)
+                    if (item != null) {
+                        onActionItemClicked(mode, item)
+                    }
+                },
+                onClose = {
+                    actionMode?.finish()
+                }
+            )
+        )
+    }
+
+    private inner class ExpressiveSelectionActionMode(
+        private val hostActivity: MainActivity
+    ) : ActionMode() {
+        private val popupMenu = PopupMenu(hostActivity, hostActivity.window.decorView)
+        private var modeTitle: CharSequence? = null
+        private var modeSubtitle: CharSequence? = null
+        private var customView: View? = null
+        private var finished = false
+
+        override fun setTitle(title: CharSequence?) {
+            modeTitle = title
+        }
+
+        override fun setTitle(resId: Int) {
+            modeTitle = hostActivity.getString(resId)
+        }
+
+        override fun setSubtitle(subtitle: CharSequence?) {
+            modeSubtitle = subtitle
+        }
+
+        override fun setSubtitle(resId: Int) {
+            modeSubtitle = hostActivity.getString(resId)
+        }
+
+        override fun setCustomView(view: View?) {
+            customView = view
+        }
+
+        override fun invalidate() {
+            onPrepareActionMode(this, popupMenu.menu)
+            if (!finished && checked.isNotEmpty()) {
+                publishFloatingBarIfNeeded(hostActivity, checked.size)
+            }
+        }
+
+        override fun finish() {
+            if (finished) return
+            finished = true
+            onDestroyActionMode(this)
+        }
+
+        override fun getMenu(): Menu = popupMenu.menu
+
+        override fun getTitle(): CharSequence? = modeTitle
+
+        override fun getSubtitle(): CharSequence? = modeSubtitle
+
+        override fun getCustomView(): View? = customView
+
+        override fun getMenuInflater(): MenuInflater = popupMenu.menuInflater
     }
 
     private val onBackPressedCallback = object : OnBackPressedCallback(true) {

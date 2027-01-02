@@ -55,14 +55,32 @@
 
     </LinearLayout>
 
-    <com.music.app.ui.component.views.PlayingEqBarsView
-        android:id="@+id/playing_eq"
-        android:layout_width="22dp"
-        android:layout_height="18dp"
+    <FrameLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_marginStart="4dp"
-        android:layout_gravity="center_vertical"
-        android:visibility="gone"
-        tools:visibility="visible"/>
+        android:layout_marginEnd="2dp"
+        android:layout_gravity="center_vertical">
+
+        <com.music.app.ui.component.views.PlayingEqBarsView
+            android:id="@+id/playing_eq"
+            android:layout_width="22dp"
+            android:layout_height="18dp"
+            android:layout_gravity="center"
+            android:visibility="gone"
+            tools:visibility="visible"/>
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/selection_check"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_gravity="center"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_selection_check_circle_24dp"
+            tools:ignore="ContentDescription"
+            tools:visibility="visible"/>
+
+    </FrameLayout>
 
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/drag_view"

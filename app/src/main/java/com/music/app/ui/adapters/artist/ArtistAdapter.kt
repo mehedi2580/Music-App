@@ -81,7 +81,7 @@ class ArtistAdapter constructor(
         val artist: Artist = dataSet[position]
         val isChecked = isChecked(artist)
         holder.isActivated = isChecked
-        holder.menu?.isGone = isChecked
+        holder.menu?.isGone = isChecked && holder.selectionCheck == null
         holder.title?.text = getArtistTitle(artist)
         holder.text?.text = getArtistText(holder, artist)
         val transitionName = if (albumArtistsOnly) artist.name else artist.id.toString()

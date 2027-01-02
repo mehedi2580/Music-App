@@ -1733,6 +1733,8 @@ class SearchAdapter(
         when (getItemViewType(position)) {
             ALBUM -> {
                 clearPlayingIndicator(holder)
+                holder.isActivated = false
+                holder.menu?.isGone = false
                 val album = dataSet[position] as Album
                 holder.title?.text = album.name.displayArtistName()
                 holder.text?.text = album.albumInfo()
@@ -1744,6 +1746,8 @@ class SearchAdapter(
 
             ARTIST -> {
                 clearPlayingIndicator(holder)
+                holder.isActivated = false
+                holder.menu?.isGone = false
                 val artist = dataSet[position] as Artist
                 holder.title?.text = artist.displayName()
                 holder.text?.text = artist.artistInfo(holder.itemView.context)
@@ -1757,7 +1761,7 @@ class SearchAdapter(
                 val song = dataSet[position] as Song
                 val isChecked = isChecked(song)
                 holder.isActivated = isChecked
-                holder.menu?.isGone = isChecked
+                holder.menu?.isGone = isChecked && holder.selectionCheck == null
                 holder.title?.text = song.title
                 holder.text?.text = song.songInfo()
                 bindPlayingIndicator(holder, song, isChecked)
@@ -1767,6 +1771,8 @@ class SearchAdapter(
 
             PLAYLIST -> {
                 clearPlayingIndicator(holder)
+                holder.isActivated = false
+                holder.menu?.isGone = false
                 val playlist = dataSet[position] as PlaylistWithSongs
                 holder.title?.text = playlist.playlistEntity.playlistName
                 holder.text?.text = playlist.songCount.asNumberOfSongs(holder.itemView.context)
@@ -1775,6 +1781,8 @@ class SearchAdapter(
 
             GENRE -> {
                 clearPlayingIndicator(holder)
+                holder.isActivated = false
+                holder.menu?.isGone = false
                 val genre = dataSet[position] as Genre
                 holder.title?.text = genre.name
                 holder.text?.text = genre.songCount.asNumberOfSongs(holder.itemView.context)
@@ -1785,6 +1793,7 @@ class SearchAdapter(
 
             else -> {
                 clearPlayingIndicator(holder)
+                holder.isActivated = false
                 holder.title?.text = dataSet[position].toString()
             }
         }
@@ -1814,6 +1823,7 @@ class SearchAdapter(
         val text: TextView? = itemView.findViewById(R.id.text)
         val menu: View? = itemView.findViewById(R.id.menu)
         val playingEq: PlayingEqBarsView? = itemView.findViewById(R.id.playing_eq)
+        val selectionCheck: ImageView? = itemView.findViewById(R.id.selection_check)
         /** Title color from the layout, captured before any bind
          * so the highlight can be removed cleanly on recycle. */
         val defaultTitleColor: Int? = title?.currentTextColor
@@ -1829,6 +1839,7 @@ class SearchAdapter(
             get() = itemView.isActivated
             set(activated) {
                 itemView.isActivated = activated
+                selectionCheck?.visibility = if (activated) View.VISIBLE else View.GONE
             }
 
         private val sharedElements: Array<Pair<View, String>>

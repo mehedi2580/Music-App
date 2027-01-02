@@ -78,6 +78,18 @@
         app:layout_constraintTop_toTopOf="parent"
         tools:visibility="visible"/>
 
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/selection_check"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_selection_check_circle_24dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@+id/menu"
+        app:layout_constraintTop_toTopOf="parent"
+        tools:ignore="ContentDescription"
+        tools:visibility="visible"/>
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/menu"
         style="@style/MenuButtonStyle"

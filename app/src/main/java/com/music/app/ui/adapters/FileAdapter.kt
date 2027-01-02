@@ -1717,7 +1717,7 @@ class FileAdapter(
         val file = files[position]
         val isChecked = isChecked(file)
         holder.isActivated = isChecked
-        holder.menu?.isGone = isChecked || getItemViewType(position) == VIEW_TYPE_OTHER
+        holder.menu?.isGone = (isChecked && holder.selectionCheck == null) || getItemViewType(position) == VIEW_TYPE_OTHER
         holder.title?.text = getFileTitle(file)
         holder.text?.text = getFileText(holder, file)
         if (file is Song) {

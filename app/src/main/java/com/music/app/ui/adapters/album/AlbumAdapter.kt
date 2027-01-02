@@ -88,7 +88,7 @@ open class AlbumAdapter(
         val album: Album = dataSet[position]
         val isChecked = isChecked(album)
         holder.isActivated = isChecked
-        holder.menu?.isGone = isChecked
+        holder.menu?.isGone = isChecked && holder.selectionCheck == null
         holder.title?.text = getAlbumTitle(album)
         holder.text?.text = getAlbumText(holder, album)
         // Check if imageContainer exists, so we can have a smooth transition without

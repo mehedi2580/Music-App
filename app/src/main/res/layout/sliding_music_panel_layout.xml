@@ -25,6 +25,14 @@
         android:clipToPadding="false" />
 
     <FrameLayout
+        android:id="@+id/multi_select_bar_host"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:clipChildren="false"
+        android:clipToPadding="false" />
+
+    <FrameLayout
         android:id="@+id/sheet_view"
         style="@style/BottomSheetStyle"
         android:layout_width="match_parent"
