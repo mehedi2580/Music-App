@@ -361,16 +361,35 @@ object Preferences : KoinComponent {
             else -> TopAppBarLayout.AppBarMode.SIMPLE
         }
 
+    var navBarStyle: String
+        get() = when (preferences.nullString(NAV_BAR_STYLE)) {
+            NavBarStyle.COVER_ART -> NavBarStyle.COVER_ART
+            else -> NavBarStyle.BLUR
+        }
+        set(value) = preferences.edit { putString(NAV_BAR_STYLE, value) }
+
     var libraryCategories: List<CategoryInfo>
-        get() = preferences.nullString(LIBRARY_CATEGORIES).deserialize(
-            getDefaultLibraryCategoryInfos()
-        )
+        get() {
+            val raw = preferences.nullString(LIBRARY_CATEGORIES)
+            val parsed = raw.deserialize(getDefaultLibraryCategoryInfos())
+            val migrated = migrateLibraryCategoriesIfNeeded(parsed)
+            if (raw != null && migrated !== parsed) {
+                preferences.edit { putString(LIBRARY_CATEGORIES, migrated.serialize()) }
+            }
+            return migrated
+        }
         set(categories) = preferences.edit { putString(LIBRARY_CATEGORIES, categories.serialize()) }
 
     fun getDefaultLibraryCategoryInfos() =
-        CategoryInfo.Category.entries.mapIndexed { index, category ->
-            CategoryInfo(category, index < CategoryInfo.MAX_VISIBLE_CATEGORIES)
+        CategoryInfo.Category.entries.map { category ->
+            CategoryInfo(category, category in CategoryInfo.DEFAULT_VISIBLE_CATEGORIES)
         }
+
+    internal fun migrateLibraryCategoriesIfNeeded(existing: List<CategoryInfo>): List<CategoryInfo> {
+        val hasLibrary = existing.any { it.category == CategoryInfo.Category.Library }
+        if (hasLibrary) return existing
+        return getDefaultLibraryCategoryInfos()
+    }
 
     val isRememberLastPage: Boolean
         get() = safeBoolean(REMEMBER_LAST_PAGE, true)
@@ -907,10 +926,16 @@ interface UpdateSearchMode {
     }
 }
 
+object NavBarStyle {
+    const val BLUR = "blur"
+    const val COVER_ART = "cover_art"
+}
+
 const val BLACK_THEME = "black_theme"
 const val MATERIAL_YOU = "material_you"
 const val USE_CUSTOM_FONT = "use_custom_font"
 const val APPBAR_MODE = "appbar_mode"
+const val NAV_BAR_STYLE = "nav_bar_style"
 const val GENERAL_THEME = "general_theme"
 const val LIBRARY_CATEGORIES = "library_categories"
 const val REMEMBER_LAST_PAGE = "remember_last_page"

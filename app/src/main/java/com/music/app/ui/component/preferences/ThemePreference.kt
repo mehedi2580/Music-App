@@ -18,12 +18,20 @@
 package com.music.app.ui.component.preferences
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.AttributeSet
-import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.music.app.R
+import com.music.app.ui.component.compose.SegmentedPillControl
+import com.music.app.ui.component.compose.SegmentedPillOption
+import com.music.app.ui.theme.MusicTheme
 import com.music.app.util.GeneralTheme
 import com.music.app.util.Preferences
 
@@ -34,16 +42,14 @@ class ThemePreference @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = androidx.preference.R.attr.preferenceStyle
-) : Preference(context, attrs, defStyleAttr), MaterialButtonToggleGroup.OnButtonCheckedListener {
+) : Preference(context, attrs, defStyleAttr) {
 
     var customCallback: Callback? = null
 
-    private var widgetView: View? = null
-    private val selectorIds = hashMapOf(
-        GeneralTheme.LIGHT to R.id.lightTheme,
-        GeneralTheme.DARK to R.id.darkTheme,
-        GeneralTheme.AUTO to R.id.systemDefault
-    )
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingThemeDispatch: Runnable? = null
+    private var selectedTheme by mutableStateOf(normalizeTheme(Preferences.generalTheme))
+    private var selectorEnabled by mutableStateOf(Preferences.generalTheme != GeneralTheme.BLACK)
 
     init {
         isSelectable = false
@@ -53,27 +59,48 @@ class ThemePreference @JvmOverloads constructor(
         super.onBindViewHolder(holder)
 
         val generalTheme = Preferences.generalTheme
-        widgetView = holder.findViewById(android.R.id.widget_frame)
-        widgetView?.findViewById<MaterialButtonToggleGroup>(R.id.buttonGroup)?.apply {
-            isEnabled = (generalTheme != GeneralTheme.BLACK)
-            check(generalTheme.let { selectorIds[it] ?: R.id.systemDefault })
-            addOnButtonCheckedListener(this@ThemePreference)
+        selectedTheme = normalizeTheme(generalTheme)
+        selectorEnabled = (generalTheme != GeneralTheme.BLACK)
+
+        val composeView = holder.findViewById(R.id.segmented_pill_compose) as? ComposeView ?: return
+        composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        val options = listOf(
+            SegmentedPillOption(GeneralTheme.AUTO, context.getString(R.string.auto_theme_name)),
+            SegmentedPillOption(GeneralTheme.LIGHT, context.getString(R.string.light_theme_name)),
+            SegmentedPillOption(GeneralTheme.DARK, context.getString(R.string.dark_theme_name))
+        )
+        composeView.setContent {
+            MusicTheme {
+                SegmentedPillControl(
+                    options = options,
+                    selectedValue = selectedTheme,
+                    enabled = selectorEnabled,
+                    onSelect = { themeName ->
+                        selectedTheme = themeName
+                        pendingThemeDispatch?.let(mainHandler::removeCallbacks)
+                        val dispatch = Runnable {
+                            customCallback?.onThemeSelected(themeName)
+                        }
+                        pendingThemeDispatch = dispatch
+                        // Let the sliding pill spring animation visibly glide before recreating.
+                        mainHandler.postDelayed(dispatch, 180L)
+                    }
+                )
+            }
         }
     }
 
     override fun onPrepareForRemoval() {
         super.onPrepareForRemoval()
+        pendingThemeDispatch?.let(mainHandler::removeCallbacks)
+        pendingThemeDispatch = null
         customCallback = null
-        widgetView = null
     }
 
-    override fun onButtonChecked(group: MaterialButtonToggleGroup, checkedId: Int, isChecked: Boolean) {
-        if (isChecked) {
-            when (checkedId) {
-                R.id.lightTheme -> customCallback?.onThemeSelected(GeneralTheme.LIGHT)
-                R.id.darkTheme -> customCallback?.onThemeSelected(GeneralTheme.DARK)
-                R.id.systemDefault -> customCallback?.onThemeSelected(GeneralTheme.AUTO)
-            }
+    private fun normalizeTheme(theme: String): String {
+        return when (theme) {
+            GeneralTheme.LIGHT, GeneralTheme.DARK, GeneralTheme.AUTO -> theme
+            else -> GeneralTheme.DARK
         }
     }
 

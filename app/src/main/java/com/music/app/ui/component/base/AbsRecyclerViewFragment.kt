@@ -155,11 +155,21 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
         applyShuffleButtonVisibility()
 
         libraryViewModel.getMiniPlayerMargin().observe(viewLifecycleOwner) {
-            binding.recyclerView.updatePadding(bottom = it.totalMargin)
+            val bottomPad = if (!isLandscape() && mainActivity.isFloatingNavMode) {
+                it.getWithSpace()
+            } else {
+                it.totalMargin
+            }
+            binding.recyclerView.updatePadding(bottom = bottomPad)
         }
         libraryViewModel.getFabMargin().observe(viewLifecycleOwner) {
+            val fabBottom = if (!isLandscape() && mainActivity.isFloatingNavMode) {
+                it.getWithSpace()
+            } else {
+                it.totalMargin
+            }
             binding.shuffleButton.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = it.totalMargin
+                bottomMargin = fabBottom
             }
         }
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
@@ -220,8 +230,18 @@ abstract class AbsRecyclerViewFragment<A : RecyclerView.Adapter<*>, LM : Recycle
 
     private fun setupToolbar() {
         val materialToolbar = binding.appBarLayout.toolbar
-        materialToolbar.navigationIcon = null
-        materialToolbar.setNavigationOnClickListener(null)
+        val currentDestId = runCatching { findNavController().currentDestination?.id }.getOrNull()
+        val isBottomTab = currentDestId != null &&
+            Preferences.libraryCategories.any { it.visible && it.category.id == currentDestId }
+        if (isBottomTab) {
+            materialToolbar.navigationIcon = null
+            materialToolbar.setNavigationOnClickListener(null)
+        } else {
+            materialToolbar.setNavigationIcon(R.drawable.ic_back_24dp)
+            materialToolbar.setNavigationOnClickListener {
+                findNavController().navigateUp()
+            }
+        }
         materialToolbar.isTitleCentered = false
         // Reserve space for the persistent floating 3-icon Shift-style pill at top-end.
         materialToolbar.setPaddingRelative(

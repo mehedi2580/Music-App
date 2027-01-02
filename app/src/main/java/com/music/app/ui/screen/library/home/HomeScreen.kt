@@ -151,7 +151,7 @@ fun HomeScreen(
 
     val listState = rememberLazyListState()
     val bottomContentPadding by remember {
-        derivedStateOf { with(density) { miniPlayerMargin.totalMargin.toDp() } + 16.dp }
+        derivedStateOf { with(density) { miniPlayerMargin.getWithSpace().toDp() } + 16.dp }
     }
 
     val preferences = remember { PreferenceManager.getDefaultSharedPreferences(context) }
@@ -1146,7 +1146,7 @@ fun HomeScreen(
         },
         // workaround: legacy View-based UI insets are conflicting with Compose's
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets
-            .only(WindowInsetsSides.Vertical + WindowInsetsSides.Right),
+            .only(WindowInsetsSides.Top + WindowInsetsSides.Right),
         modifier = Modifier
             .fillMaxSize()
             .then(

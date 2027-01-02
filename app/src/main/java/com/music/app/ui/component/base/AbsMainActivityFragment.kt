@@ -102,16 +102,24 @@ abstract class AbsMainActivityFragment @JvmOverloads constructor(@LayoutRes layo
     protected open fun onFavoriteContentChanged() {}
 
     protected fun applyWindowInsetsFromView(view: View) {
+        val floatingPortrait = !isLandscape() && mainActivity.isFloatingNavMode
         view.applyWindowInsets(
-            left = isLandscape() && mainActivity.navigationView.isGone, right = true, bottom = true
+            left = isLandscape() && mainActivity.navigationView.isGone,
+            right = true,
+            bottom = !floatingPortrait
         )
     }
 
     protected fun checkForMargins(view: View) {
-        if (mainActivity.isBottomNavVisible) {
-            view.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = dip(R.dimen.bottom_nav_height)
-            }
+        val bottomNavMargin = if (!isLandscape() && mainActivity.isFloatingNavMode) {
+            0
+        } else if (mainActivity.isBottomNavVisible) {
+            dip(R.dimen.bottom_nav_height)
+        } else {
+            0
+        }
+        view.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            bottomMargin = bottomNavMargin
         }
     }
 }

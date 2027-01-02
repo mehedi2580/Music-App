@@ -57,6 +57,10 @@ import com.music.app.extensions.resources.*
 import com.music.app.ui.component.base.SkipButtonTouchHandler
 import com.music.app.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_NEXT
 import com.music.app.ui.component.base.SkipButtonTouchHandler.Companion.DIRECTION_PREVIOUS
+import com.music.app.ui.component.views.BackdropBlurFrameLayout
+import com.music.app.ui.screen.navigation.NavBarAppearanceState
+import com.music.app.ui.screen.navigation.NavBarAppearanceStore
+import com.music.app.ui.screen.navigation.NavBarCoverColors
 import com.music.app.ui.screen.player.PlayerViewModel
 import com.music.app.util.MINI_PLAYER_SCROLLING_TEXT
 import com.music.app.util.NOW_PLAYING_SCREEN
@@ -107,6 +111,7 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
     // the Material You primary color, Vibrant (and Enhanced) uses
     // the cover's dominant colour, every other mode uses blue.
     private var defaultTitleColor: Int? = null
+    private var defaultArtistColor: Int? = null
     // Mini control colors (this fragment's own code): in
     // Material You / Vibrant Color and their Enhanced
     // variants, previous/next/play-pause icons and the
@@ -586,16 +591,26 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
         // Captured before any title color is applied, so an empty
         // queue can restore the layout's own title color.
         defaultTitleColor = binding.songTitle.currentTextColor
+        defaultArtistColor = binding.songArtist.currentTextColor
         defaultPreviousTint = binding.actionPrevious.iconTint
         defaultNextTint = binding.actionNext.iconTint
         defaultPlayPauseTint = binding.actionPlayPause.iconTint
         defaultRingColor = binding.progressBar.indicatorColor.firstOrNull()
         defaultRingTrackColor = binding.progressBar.trackColor
+        binding.miniPlayerPill.setBackdropSource(
+            activity?.findViewById(R.id.fragment_container)
+        )
+        applyMiniPlayerPillAppearance(NavBarAppearanceStore.state.value)
         applyMiniScrollingText()
         controlsPending = false
         lastCoverSongId = Long.MIN_VALUE
         lastCoverDateModified = Long.MIN_VALUE
         lastCoverAlbumId = Long.MIN_VALUE
+        viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
+            NavBarAppearanceStore.state.collect { state ->
+                applyMiniPlayerPillAppearance(state)
+            }
+        }
         viewLifecycleOwner.launchAndRepeatWithViewLifecycle {
             // Song and scheme in one collector: the new title and
             // its color are applied together, so the new title is
@@ -843,8 +858,7 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
     }
 
     fun setupImageStyle() {
-        val cornerRadius = Preferences.getNowPlayingImageCornerRadius(requireContext())
-        binding.image.setCornerRadius((cornerRadius / 2).toFloat())
+        binding.image.setCornerRadius(22f)
     }
 
     private fun setUpButtons() {
@@ -912,13 +926,8 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
     }
 
     fun setupExtraControls() {
-        if (resources.isTablet) {
-            binding.actionNext.show()
-            binding.actionPrevious.show()
-        } else {
-            binding.actionNext.isVisible = Preferences.extraControls
-            binding.actionPrevious.isVisible = Preferences.extraControls
-        }
+        binding.actionNext.show()
+        binding.actionPrevious.isVisible = resources.isTablet
     }
 
     override fun onSkipButtonHold(direction: Int) {
@@ -948,10 +957,58 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
         precomputeJobs.clear()
         precomputingKeys.clear()
         priorityPrecomputeKeys.clear()
+        _binding?.miniPlayerPill?.setBackdropSource(null)
         Preferences.unregisterOnSharedPreferenceChangeListener(this)
         disposable?.dispose()
         super.onDestroyView()
         _binding = null
+    }
+
+    private fun activeCoverArtColors(): NavBarCoverColors? {
+        val state = NavBarAppearanceStore.state.value
+        return if (state.isCoverArtMode) state.coverColors else null
+    }
+
+    private fun applyMiniPlayerPillAppearance(state: NavBarAppearanceState) {
+        val currentBinding = _binding ?: return
+        val cover = if (state.isCoverArtMode) state.coverColors else null
+        if (state.isCoverArtMode) {
+            currentBinding.miniPlayerPill.setSurfaceMode(BackdropBlurFrameLayout.SurfaceMode.COVER_ART)
+            if (cover != null) {
+                currentBinding.miniPlayerPill.setCoverGradient(
+                    startColor = cover.barStartColor,
+                    endColor = cover.barEndColor,
+                    borderColor = cover.barBorderColor
+                )
+            } else {
+                currentBinding.miniPlayerPill.clearCoverGradient()
+            }
+        } else {
+            currentBinding.miniPlayerPill.setSurfaceMode(BackdropBlurFrameLayout.SurfaceMode.BLUR)
+            currentBinding.miniPlayerPill.clearCoverGradient()
+        }
+
+        if (cover != null) {
+            paintCoverArtColors(cover)
+        } else {
+            defaultArtistColor?.let { currentBinding.songArtist.setTextColor(it) }
+            if (context != null) {
+                applyTitleColor(playerViewModel.currentSong, playerViewModel.colorScheme)
+                applyControlColors(playerViewModel.currentSong, playerViewModel.colorScheme)
+            }
+        }
+    }
+
+    private fun paintCoverArtColors(colors: NavBarCoverColors) {
+        val currentBinding = _binding ?: return
+        currentBinding.songTitle.setTextColor(colors.miniTitleColor)
+        currentBinding.songArtist.setTextColor(colors.miniSubtitleColor)
+        val controlTintList = controlTint(colors.miniControlColor)
+        currentBinding.actionPrevious.iconTint = controlTintList
+        currentBinding.actionNext.iconTint = controlTintList
+        currentBinding.actionPlayPause.iconTint = controlTintList
+        currentBinding.progressBar.setIndicatorColor(colors.miniRingIndicatorColor)
+        currentBinding.progressBar.trackColor = colors.miniRingTrackColor
     }
 
     /**
@@ -972,6 +1029,11 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
         // still exists); titleBackgroundColor() below
         // would crash without an attached context.
         if (context == null) return
+        activeCoverArtColors()?.let { cover ->
+            currentBinding.songTitle.setTextColor(cover.miniTitleColor)
+            currentBinding.songArtist.setTextColor(cover.miniSubtitleColor)
+            return
+        }
         if (song.id == -1L) {
             titlePending = false
             lastPaintedTitleKey = null
@@ -1074,6 +1136,10 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
     private fun applyControlColors(song: Song, scheme: PlayerColorScheme) {
         val currentBinding = _binding ?: return
         if (context == null) return
+        activeCoverArtColors()?.let { cover ->
+            paintCoverArtColors(cover)
+            return
+        }
         val style = Preferences.nowPlayingScreen
         val preferredMode = Preferences.getNowPlayingColorSchemeMode(
             style
@@ -1773,19 +1839,21 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
                     song.rawDateModified ==
                     playerViewModel.currentSong.rawDateModified
                 ) {
-                    if (titlePending) {
-                        titlePending = false
-                        lastPaintedTitleKey = cacheKey
-                        lastPaintedTitleColor = derivedTitle
-                        currentBinding.songTitle.setTextColor(
-                            derivedTitle
-                        )
-                    }
-                    if (controlsPending) {
-                        lastPaintedControlKey = controlCacheKey
-                        lastPaintedControlColors = derivedControls
-                        paintControlColors(derivedControls)
-                        controlsPending = false
+                    if (activeCoverArtColors() == null) {
+                        if (titlePending) {
+                            titlePending = false
+                            lastPaintedTitleKey = cacheKey
+                            lastPaintedTitleColor = derivedTitle
+                            currentBinding.songTitle.setTextColor(
+                                derivedTitle
+                            )
+                        }
+                        if (controlsPending) {
+                            lastPaintedControlKey = controlCacheKey
+                            lastPaintedControlColors = derivedControls
+                            paintControlColors(derivedControls)
+                            controlsPending = false
+                        }
                     }
                     schemeColorsFromCache(cacheKey)?.let {
                         savePersistedMiniColors(
@@ -1952,17 +2020,19 @@ class MiniPlayerFragment : Fragment(R.layout.fragment_mini_player),
                         ) == mode &&
                         titleBackgroundColor() == background
                     ) {
-                        if (titlePending) {
-                            titlePending = false
-                            lastPaintedTitleKey = cacheKey
-                            lastPaintedTitleColor = color
-                            currentBinding.songTitle.setTextColor(color)
-                        }
-                        if (controlsPending && controlColors != null) {
-                            lastPaintedControlKey = controlCacheKey
-                            lastPaintedControlColors = controlColors
-                            paintControlColors(controlColors)
-                            controlsPending = false
+                        if (activeCoverArtColors() == null) {
+                            if (titlePending) {
+                                titlePending = false
+                                lastPaintedTitleKey = cacheKey
+                                lastPaintedTitleColor = color
+                                currentBinding.songTitle.setTextColor(color)
+                            }
+                            if (controlsPending && controlColors != null) {
+                                lastPaintedControlKey = controlCacheKey
+                                lastPaintedControlColors = controlColors
+                                paintControlColors(controlColors)
+                                controlsPending = false
+                            }
                         }
                         if (controlColors != null &&
                             schemeColors != null

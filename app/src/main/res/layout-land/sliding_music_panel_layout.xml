@@ -55,6 +55,8 @@
         style="@style/BottomSheetStyle"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        app:backgroundTint="@android:color/transparent"
         app:behavior_hideable="true"
         app:behavior_peekHeight="@dimen/mini_player_height"
         app:enableEdgeToEdge="true"

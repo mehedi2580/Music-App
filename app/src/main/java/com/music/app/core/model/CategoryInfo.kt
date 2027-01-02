@@ -35,19 +35,82 @@ class CategoryInfo(val category: Category, var visible: Boolean) : Parcelable {
     enum class Category(
         @IdRes val id: Int,
         @StringRes val titleRes: Int,
-        @DrawableRes val iconRes: Int
+        @DrawableRes val iconRes: Int,
+        @DrawableRes val outlineIconRes: Int,
+        @DrawableRes val filledIconRes: Int
     ) {
-        Home(R.id.nav_home, R.string.home_label, R.drawable.icon_home),
-        Songs(R.id.nav_songs, R.string.songs_label, R.drawable.icon_music),
-        Albums(R.id.nav_albums, R.string.albums_label, R.drawable.icon_album),
-        Artists(R.id.nav_artists, R.string.artists_label, R.drawable.icon_artist),
-        Playlists(R.id.nav_playlists, R.string.playlists_label, R.drawable.icon_playlist),
-        Genres(R.id.nav_genres, R.string.genres_label, R.drawable.icon_genre),
-        Years(R.id.nav_years, R.string.release_years_label, R.drawable.icon_year),
-        Folders(R.id.nav_folders, R.string.folders_label, R.drawable.icon_folder)
+        Home(
+            R.id.nav_home,
+            R.string.home_label,
+            R.drawable.icon_home,
+            R.drawable.ic_home_24dp,
+            R.drawable.ic_home_filled_24dp
+        ),
+        Songs(
+            R.id.nav_songs,
+            R.string.songs_label,
+            R.drawable.icon_music,
+            R.drawable.ic_music_note_24dp,
+            R.drawable.ic_music_note_24dp
+        ),
+        Library(
+            R.id.nav_library,
+            R.string.library_title,
+            R.drawable.ic_library_music_24dp,
+            R.drawable.ic_library_music_24dp,
+            R.drawable.ic_library_music_24dp
+        ),
+        Playlists(
+            R.id.nav_playlists,
+            R.string.playlists_label,
+            R.drawable.icon_playlist,
+            R.drawable.ic_queue_music_24dp,
+            R.drawable.ic_queue_music_24dp
+        ),
+        Albums(
+            R.id.nav_albums,
+            R.string.albums_label,
+            R.drawable.icon_album,
+            R.drawable.ic_album_24dp,
+            R.drawable.ic_album_filled_24dp
+        ),
+        Artists(
+            R.id.nav_artists,
+            R.string.artists_label,
+            R.drawable.icon_artist,
+            R.drawable.ic_artist_24dp,
+            R.drawable.ic_artist_filled_24dp
+        ),
+        Genres(
+            R.id.nav_genres,
+            R.string.genres_label,
+            R.drawable.icon_genre,
+            R.drawable.ic_radio_24dp,
+            R.drawable.ic_radio_filled_24dp
+        ),
+        Years(
+            R.id.nav_years,
+            R.string.release_years_label,
+            R.drawable.icon_year,
+            R.drawable.ic_event_24dp,
+            R.drawable.ic_event_filled_24dp
+        ),
+        Folders(
+            R.id.nav_folders,
+            R.string.folders_label,
+            R.drawable.icon_folder,
+            R.drawable.ic_folder_24dp,
+            R.drawable.ic_folder_filled_24dp
+        )
     }
 
     companion object {
         const val MAX_VISIBLE_CATEGORIES = 5
+        val DEFAULT_VISIBLE_CATEGORIES = setOf(
+            Category.Home,
+            Category.Songs,
+            Category.Library,
+            Category.Playlists
+        )
     }
 }

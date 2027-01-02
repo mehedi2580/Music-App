@@ -33,6 +33,10 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.animation.doOnEnd
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
@@ -44,6 +48,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.size
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.commit
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.media3.session.MediaController
 import androidx.navigation.findNavController
 import androidx.navigation.fragment.NavHostFragment
@@ -73,6 +78,7 @@ import com.music.app.databinding.SlidingMusicPanelLayoutBinding
 import com.music.app.extensions.applyWindowInsets
 import com.music.app.extensions.currentFragment
 import com.music.app.extensions.dip
+import com.music.app.extensions.dp
 import com.music.app.extensions.getBottomInsets
 import com.music.app.extensions.hideSoftKeyboard
 import com.music.app.extensions.isLandscape
@@ -87,6 +93,8 @@ import com.music.app.ui.IBackConsumer
 import com.music.app.ui.screen.library.LibraryViewModel
 import com.music.app.ui.screen.library.search.SearchFragment
 import com.music.app.ui.screen.lyrics.LyricsViewModel
+import com.music.app.ui.screen.navigation.FloatingNavTab
+import com.music.app.ui.screen.navigation.NavBarAppearanceStore
 import com.music.app.ui.screen.onboard.OnboardActivity
 import com.music.app.ui.screen.onboard.OnboardParams
 import com.music.app.ui.screen.other.MiniPlayerFragment
@@ -106,6 +114,7 @@ import com.music.app.util.ENABLE_ROTATION_LOCK
 import com.music.app.util.FOLDER_ART_PROMPT_SHOWN
 import com.music.app.util.HOLD_TAB_TO_SEARCH
 import com.music.app.util.LIBRARY_CATEGORIES
+import com.music.app.util.NAV_BAR_STYLE
 import com.music.app.util.NOW_PLAYING_IMAGE_CORNER_RADIUS
 import com.music.app.util.NOW_PLAYING_SCREEN
 import com.music.app.util.NOW_PLAYING_SMALL_IMAGE
@@ -146,6 +155,14 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
 
     var isInOneTabMode: Boolean = false
 
+    protected var floatingNavTabs by mutableStateOf<List<FloatingNavTab>>(emptyList())
+    protected var bottomTitlesModeState by mutableIntStateOf(Preferences.bottomTitlesMode)
+    private var floatingNavBarVisible: Boolean = false
+    private var lastAppliedBottomInset: Int = -1
+
+    val isFloatingNavMode: Boolean
+        get() = ::binding.isInitialized && binding.floatingNavBarHost != null
+
     val navigationView: NavigationBarView
         get() = binding.navigationView
     val slidingPanel: FrameLayout
@@ -155,10 +172,11 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
         // The bottom navigation view extends into the navigation bar
         // area, so outside the player the icons sit on its
         // surfaceContainer background, not the library surface. In
-        // landscape (rail) or with the bottom nav hidden, the library
-        // surface is what shows behind the bar. Called from the base
-        // onCreate before binding exists, hence the guard.
+        // floating portrait mode, landscape (rail), or with the bottom
+        // nav hidden, the library surface is what shows behind the bar.
+        // Called from the base onCreate before binding exists, hence the guard.
         return if (::binding.isInitialized &&
+            !isFloatingNavMode &&
             navigationView is BottomNavigationView &&
             navigationView.isVisible
         ) {
@@ -225,7 +243,11 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
     private var panelStateBefore: Int? = null
     private var panelStateCurrent: Int? = null
     val isBottomNavVisible: Boolean
-        get() = navigationView.isVisible && navigationView is BottomNavigationView
+        get() = if (isFloatingNavMode) {
+            floatingNavBarVisible
+        } else {
+            navigationView.isVisible && navigationView is BottomNavigationView
+        }
 
     val isBottomSheetHidden: Boolean
         get() = panelState == STATE_COLLAPSED && bottomSheetBehavior.peekHeight == 0
@@ -273,6 +295,18 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
         ViewCompat.setOnApplyWindowInsetsListener(binding.sheetView) { view, insets ->
             insets.also {
                 windowInsets = it
+                val bottomInset = it.getBottomInsets(this)
+                if (isFloatingNavMode) {
+                    applyFloatingNavBarInsets(bottomInset)
+                    if (bottomInset != lastAppliedBottomInset && ::bottomSheetBehavior.isInitialized) {
+                        lastAppliedBottomInset = bottomInset
+                        hideBottomSheet(
+                            hide = isHiddenByDestination || playerViewModel.queue.isEmpty(),
+                            animate = false,
+                            isBottomNavVisible = isBottomNavVisible
+                        )
+                    }
+                }
                 // The status bar height may only become known here;
                 // re-check whether the sheet actually covers it. The
                 // navigation bar is re-synced too: an insets change
@@ -489,6 +523,8 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
         super.onResume()
         activityResumed = true
         Preferences.registerOnSharedPreferenceChangeListener(this)
+        NavBarAppearanceStore.updateStyle(Preferences.navBarStyle)
+        bottomTitlesModeState = Preferences.bottomTitlesMode
         if (!::bottomSheetBehavior.isInitialized ||
             !::nowPlayingScreen.isInitialized
         ) {
@@ -602,14 +638,32 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
     }
 
     private fun setupNavigationView() {
+        bottomTitlesModeState = Preferences.bottomTitlesMode
         navigationView.labelVisibilityMode = Preferences.bottomTitlesMode
-        if (navigationView is NavigationRailView) {
+        if (isFloatingNavMode) {
+            navigationView.isVisible = false
+            applyFloatingNavBarInsets(windowInsets.getBottomInsets(this))
+        } else if (navigationView is NavigationRailView) {
             navigationView.applyWindowInsets(left = true, top = true)
         }
     }
 
+    private fun applyFloatingNavBarInsets(bottomInset: Int) {
+        val navBottomMargin = maxOf(bottomInset + 6.dp(resources), 12.dp(resources))
+        binding.floatingNavBarHost?.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            bottomMargin = navBottomMargin
+        }
+    }
+
+    private fun floatingNavReservedAboveInsets(bottomInset: Int): Int {
+        val barHeight = 62.dp(resources)
+        val navBottomMargin = maxOf(bottomInset + 6.dp(resources), 12.dp(resources))
+        return (navBottomMargin + barHeight - bottomInset).coerceAtLeast(barHeight)
+    }
+
     private fun setupBottomSheet() {
         bottomSheetBehavior = from(binding.sheetView)
+        binding.sheetView.background = null
         bottomSheetBehavior.addBottomSheetCallback(bottomSheetCallback)
         // Switching player styles changes the sheet height (Peek is
         // wrap-content, the others match the parent), which moves its
@@ -669,7 +723,74 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
         isHiddenByDestination = (hideBottomSheet == true)
         val hide = hideBottomSheet ?: playerViewModel.queue.isEmpty()
         if (isInOneTabMode) {
+            floatingNavBarVisible = false
+            binding.floatingNavBarHost?.isVisible = false
             hideBottomSheet(hide = hide, animate = animate, isBottomNavVisible = false)
+            return
+        }
+        if (isFloatingNavMode) {
+            navigationView.isVisible = false
+            val host = binding.floatingNavBarHost
+            if (visible xor floatingNavBarVisible) {
+                floatingNavBarVisible = visible
+                if (host != null) {
+                    val mAnimate = animate && panelState == STATE_COLLAPSED
+                    if (mAnimate) {
+                        val travelY = 24.dp(resources).toFloat()
+                        host.animate().cancel()
+                        if (visible) {
+                            host.isVisible = true
+                            host.alpha = 0f
+                            host.translationY = travelY
+                            host.bringToFront()
+                            binding.expressiveMenuHost.bringToFront()
+                            host.animate()
+                                .alpha(1f)
+                                .translationY(0f)
+                                .setDuration(220L)
+                                .setInterpolator(FastOutSlowInInterpolator())
+                                .start()
+                        } else {
+                            host.animate()
+                                .alpha(0f)
+                                .translationY(travelY)
+                                .setDuration(180L)
+                                .setInterpolator(FastOutSlowInInterpolator())
+                                .withEndAction {
+                                    if (!floatingNavBarVisible) {
+                                        host.isVisible = false
+                                        host.alpha = 1f
+                                        host.translationY = 0f
+                                    }
+                                }
+                                .start()
+                        }
+                    } else {
+                        host.animate().cancel()
+                        host.isVisible = visible
+                        if (visible && panelState != STATE_EXPANDED) {
+                            host.alpha = 1f
+                            host.translationY = 0f
+                            host.bringToFront()
+                            binding.expressiveMenuHost.bringToFront()
+                        }
+                    }
+                }
+            } else if (visible && host != null && !host.isVisible && panelState != STATE_EXPANDED) {
+                host.isVisible = true
+                host.alpha = 1f
+                host.translationY = 0f
+                host.bringToFront()
+                binding.expressiveMenuHost.bringToFront()
+            }
+            hideBottomSheet(
+                hide = hide,
+                animate = animate,
+                isBottomNavVisible = visible
+            )
+            if (::bottomSheetBehavior.isInitialized) {
+                syncNavigationBarWithPanelState(binding.sheetView)
+            }
             return
         }
         val isBottomNavView = (navigationView is BottomNavigationView)
@@ -723,12 +844,16 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
         // the sheet until the next song tap.
         queue: List<*> = playerViewModel.queue,
         animate: Boolean = false,
-        isBottomNavVisible: Boolean = navigationView.isVisible && navigationView is BottomNavigationView
+        isBottomNavVisible: Boolean = this.isBottomNavVisible
     ) {
         val miniPlayerHeight = dip(R.dimen.mini_player_height)
-        val bottomNavHeight = dip(R.dimen.bottom_nav_height)
-
         val bottomInsets = windowInsets.getBottomInsets(this)
+        val bottomNavHeight = if (isFloatingNavMode) {
+            floatingNavReservedAboveInsets(bottomInsets)
+        } else {
+            dip(R.dimen.bottom_nav_height)
+        }
+
         // A peek height at/above the window height breaks the
         // sheet's slide offset math (small landscape / split-screen
         // windows); clamp to the root height when it is known.
@@ -763,11 +888,11 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
                 fabBottomMargin = LibraryMargin(
                     margin = if (isBottomNavVisible) bottomNavHeight else 0,
                     additionalSpace = dip(R.dimen.fab_margin_top_left_right),
-                    bottomInsets = windowInsets.getBottomInsets(this)
+                    bottomInsets = bottomInsets
                 ),
                 bottomSheetMargin = LibraryMargin(
-                    margin = 0,
-                    bottomInsets = windowInsets.getBottomInsets(this)
+                    margin = if (isFloatingNavMode && isBottomNavVisible) bottomNavHeight else 0,
+                    bottomInsets = bottomInsets
                 )
             )
         } else {
@@ -787,6 +912,10 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
                 slidingPanel.elevation = 0f
                 navigationView.elevation = 5f
                 if (isBottomNavVisible) {
+                    if (isFloatingNavMode && panelState != STATE_EXPANDED) {
+                        binding.floatingNavBarHost?.bringToFront()
+                        binding.expressiveMenuHost.bringToFront()
+                    }
                     if (animate) {
                         bottomSheetBehavior.peekHeightAnimate(heightOfBarWithTabs)
                             .doOnEnd {
@@ -808,17 +937,22 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
                         fabBottomMargin = LibraryMargin(
                             margin = miniPlayerHeight + bottomNavHeight,
                             additionalSpace = dip(R.dimen.fab_margin_top_left_right),
-                            bottomInsets = windowInsets.getBottomInsets(this)
+                            bottomInsets = bottomInsets
                         ),
                         bottomSheetMargin = LibraryMargin(
-                            margin = miniPlayerHeight,
-                            bottomInsets = windowInsets.getBottomInsets(this)
+                            margin = if (isFloatingNavMode) {
+                                miniPlayerHeight + bottomNavHeight
+                            } else {
+                                miniPlayerHeight
+                            },
+                            bottomInsets = bottomInsets
                         )
                     )
                 } else {
                     if (animate) {
                         bottomSheetBehavior.peekHeightAnimate(heightOfBar).doOnEnd {
                             slidingPanel.bringToFront()
+                            binding.expressiveMenuHost.bringToFront()
                             // Same re-assert as the tab branch: the
                             // restore below runs mid-animation.
                             if (!isHiddenByDestination &&
@@ -832,16 +966,17 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
                         bottomSheetBehavior.cancelPeekHeightAnimation()
                         bottomSheetBehavior.peekHeight = heightOfBar
                         slidingPanel.bringToFront()
+                        binding.expressiveMenuHost.bringToFront()
                     }
                     libraryViewModel.setLibraryMargins(
                         fabBottomMargin = LibraryMargin(
                             margin = miniPlayerHeight,
                             additionalSpace = dip(R.dimen.fab_margin_top_left_right),
-                            bottomInsets = windowInsets.getBottomInsets(this)
+                            bottomInsets = bottomInsets
                         ),
                         bottomSheetMargin = LibraryMargin(
                             margin = miniPlayerHeight,
-                            bottomInsets = windowInsets.getBottomInsets(this)
+                            bottomInsets = bottomInsets
                         )
                     )
                 }
@@ -1068,17 +1203,29 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
         clearNavigationViewGestures()
         navigationView.menu.clear()
         val currentTabs: List<CategoryInfo> = Preferences.libraryCategories
+        val visibleFloatingTabs = mutableListOf<FloatingNavTab>()
         for (tab in currentTabs) {
             if (tab.visible) {
                 val menu = tab.category
                 navigationView.menu.add(0, menu.id, 0, menu.titleRes)
                     .setIcon(menu.iconRes)
+                visibleFloatingTabs.add(
+                    FloatingNavTab(
+                        id = menu.id,
+                        label = getString(menu.titleRes),
+                        outlineIconRes = menu.outlineIconRes,
+                        filledIconRes = menu.filledIconRes
+                    )
+                )
             }
         }
+        floatingNavTabs = visibleFloatingTabs
         setupNavigationViewGestures()
         if (navigationView.menu.size == 1) {
             isInOneTabMode = true
             navigationView.isVisible = false
+            floatingNavBarVisible = false
+            binding.floatingNavBarHost?.isVisible = false
         } else {
             isInOneTabMode = false
         }
@@ -1166,7 +1313,25 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
                 }
             }
         }
-        if (!resources.isLandscape) {
+        if (isFloatingNavMode) {
+            binding.floatingNavBarHost?.let { host ->
+                val bottomMargin = (host.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+                val navTravel = (host.height + bottomMargin).takeIf { it > 0 }
+                    ?: (120 * resources.displayMetrics.density).toInt()
+                host.translationY = progress * navTravel
+                host.alpha = alpha
+                host.importantForAccessibility = if (progress >= 1f) {
+                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                } else {
+                    View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                }
+                host.descendantFocusability = if (progress >= 1f) {
+                    ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                } else {
+                    ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                }
+            }
+        } else if (!resources.isLandscape) {
             // Density-independent: slide the nav by its own height
             // (500 raw px moved it too far on low-density screens
             // and not far enough on high-density ones).
@@ -1682,6 +1847,7 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
 
     private fun cachedLibraryNavigationBarColor(): Int {
         val key = ::binding.isInitialized &&
+            !isFloatingNavMode &&
             navigationView is BottomNavigationView &&
             navigationView.isVisible
         val cached = cachedLibraryNavColor
@@ -1814,7 +1980,12 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
 
     override fun onSharedPreferenceChanged(preferences: SharedPreferences, key: String?) {
         when (key) {
-            TAB_TITLES_MODE -> navigationView.labelVisibilityMode = Preferences.bottomTitlesMode
+            TAB_TITLES_MODE -> {
+                val mode = Preferences.bottomTitlesMode
+                navigationView.labelVisibilityMode = mode
+                bottomTitlesModeState = mode
+            }
+            NAV_BAR_STYLE -> NavBarAppearanceStore.updateStyle(Preferences.navBarStyle)
             HOLD_TAB_TO_SEARCH -> {
                 if (preferences.getBoolean(key, true)) {
                     setupNavigationViewGestures()

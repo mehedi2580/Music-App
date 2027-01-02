@@ -8,7 +8,7 @@
         app:title="@string/general_theme_title"
         app:persistent="false"
         app:layout="@layout/list_item_view_bottom_widget"
-        app:widgetLayout="@layout/preference_general_theme"
+        app:widgetLayout="@layout/preference_segmented_pill"
         app:key="general_theme"/>
 
     <SwitchPreferenceCompat
@@ -44,6 +44,15 @@
         app:defaultValue="compact"
         app:layout="@layout/list_item_view"
         app:key="appbar_mode"/>
+
+    <com.music.app.ui.component.preferences.NavBarStylePreference
+        app:icon="@drawable/ic_blur_on_24dp"
+        app:title="@string/nav_bar_style_title"
+        app:summary="@string/nav_bar_style_summary"
+        app:persistent="false"
+        app:layout="@layout/list_item_view_bottom_widget"
+        app:widgetLayout="@layout/preference_segmented_pill"
+        app:key="nav_bar_style"/>
 
     <PreferenceCategory
         app:title="@string/library_header"

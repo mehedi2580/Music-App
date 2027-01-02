@@ -1141,4 +1141,11 @@
     <string name="search_all_library">Search all library</string>
     <string name="close_search">Close search</string>
     <string name="clear_search">Clear search</string>
+
+    <!-- Navigation Bar & Library Hub -->
+    <string name="nav_bar_style_title">Navigation bar style</string>
+    <string name="nav_bar_style_summary">Choose between frosted blur and cover-art dynamic tint</string>
+    <string name="nav_bar_style_blur">Blur</string>
+    <string name="nav_bar_style_cover_art">Cover Art</string>
+    <string name="show_all_action">Show all</string>
 </resources>
