@@ -59,6 +59,7 @@ import com.music.app.ui.ISearchCallback
 import com.music.app.ui.component.base.AbsMultiSelectAdapter
 import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.component.menu.OnClickMenu
+import com.music.app.ui.component.views.ExpressiveCardStyler
 import com.music.app.ui.component.views.PlayingEqBarsView
 import com.music.app.ui.screen.player.PlayerViewModel
 import com.music.app.util.NOW_PLAYING_SCREEN
@@ -1786,6 +1787,18 @@ class SearchAdapter(
                 clearPlayingIndicator(holder)
                 holder.title?.text = dataSet[position].toString()
             }
+        }
+        val viewType = getItemViewType(position)
+        if (viewType == HEADER) {
+            ExpressiveCardStyler.clearCardStyle(holder.itemView)
+        } else {
+            val hasPrev = position > 0 && getItemViewType(position - 1) != HEADER
+            val hasNext = position < itemCount - 1 && getItemViewType(position + 1) != HEADER
+            ExpressiveCardStyler.applyToGroupedItem(
+                view = holder.itemView,
+                hasPreviousInGroup = hasPrev,
+                hasNextInGroup = hasNext
+            )
         }
     }
 

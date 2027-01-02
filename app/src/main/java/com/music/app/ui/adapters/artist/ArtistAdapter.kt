@@ -23,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isGone
 import androidx.fragment.app.FragmentActivity
+import androidx.recyclerview.widget.RecyclerView
 import com.music.app.R
 import com.music.app.coil.DEFAULT_ARTIST_IMAGE
 import com.music.app.core.sort.ArtistSortMode
@@ -37,6 +38,7 @@ import com.music.app.ui.IArtistCallback
 import com.music.app.ui.component.base.AbsMultiSelectAdapter
 import com.music.app.ui.component.base.MediaEntryViewHolder
 import com.music.app.ui.component.menu.OnClickMenu
+import com.music.app.ui.component.views.ExpressiveCardStyler
 import com.music.app.ui.screen.player.PlayerViewModel
 import com.music.app.util.Preferences
 import me.zhanghai.android.fastscroll.PopupTextProvider
@@ -53,10 +55,21 @@ class ArtistAdapter constructor(
     PopupTextProvider {
 
     private var albumArtistsOnly = false
+    private var attachedRecyclerView: RecyclerView? = null
 
     var dataSet by Delegates.observable(dataSet) { _: KProperty<*>, _: List<Artist>, _: List<Artist> ->
         albumArtistsOnly = Preferences.onlyAlbumArtists
         notifyDataSetChanged()
+    }
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        if (attachedRecyclerView === recyclerView) attachedRecyclerView = null
+        super.onDetachedFromRecyclerView(recyclerView)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -78,6 +91,14 @@ class ArtistAdapter constructor(
             holder.image?.transitionName = transitionName
         }
         holder.loadPaletteImage(artist, DEFAULT_ARTIST_IMAGE)
+        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
+            ExpressiveCardStyler.applyToListItem(
+                view = holder.itemView,
+                position = position,
+                itemCount = itemCount,
+                multiColumn = ExpressiveCardStyler.isMultiColumn(attachedRecyclerView)
+            )
+        }
     }
 
     private fun getArtistTitle(artist: Artist): String {

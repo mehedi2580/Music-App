@@ -22,6 +22,7 @@ import android.view.*
 import androidx.annotation.LayoutRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isGone
+import androidx.recyclerview.widget.RecyclerView
 import com.music.app.R
 import com.music.app.coil.DEFAULT_YEAR_IMAGE
 import com.music.app.data.model.ReleaseYear
@@ -32,6 +33,7 @@ import com.music.app.ui.IYearCallback
 import com.music.app.ui.component.base.AbsMultiSelectAdapter
 import com.music.app.ui.component.base.MediaEntryViewHolder
 import com.music.app.ui.component.menu.OnClickMenu
+import com.music.app.ui.component.views.ExpressiveCardStyler
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
 
@@ -44,12 +46,24 @@ class YearAdapter(
     private val callback: IYearCallback?,
 ) : AbsMultiSelectAdapter<YearAdapter.ViewHolder, ReleaseYear>(activity, R.menu.menu_media_selection) {
 
+    private var attachedRecyclerView: RecyclerView? = null
+
     var dataSet: List<ReleaseYear> by Delegates.observable(dataSet) { _: KProperty<*>, _: List<ReleaseYear>, _: List<ReleaseYear> ->
         notifyDataSetChanged()
     }
 
     init {
         setHasStableIds(true)
+    }
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        if (attachedRecyclerView === recyclerView) attachedRecyclerView = null
+        super.onDetachedFromRecyclerView(recyclerView)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -67,6 +81,14 @@ class YearAdapter(
         holder.text?.text = year.songCount.asNumberOfSongs(holder.itemView.context)
 
         holder.loadPaletteImage(year, DEFAULT_YEAR_IMAGE)
+        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
+            ExpressiveCardStyler.applyToListItem(
+                view = holder.itemView,
+                position = position,
+                itemCount = itemCount,
+                multiColumn = ExpressiveCardStyler.isMultiColumn(attachedRecyclerView)
+            )
+        }
     }
 
     override fun getItemCount(): Int = dataSet.size

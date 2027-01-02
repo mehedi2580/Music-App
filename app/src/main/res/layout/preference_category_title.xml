@@ -8,9 +8,10 @@
         android:id="@android:id/title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="@dimen/pref_title_padding"
+        android:paddingStart="28dp"
         android:paddingTop="16dp"
-        android:paddingEnd="16dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="4dp"
         android:textAppearance="?textAppearanceOverline"
         android:textColor="?colorPrimary"
         tools:text="@tools:sample/full_names" />

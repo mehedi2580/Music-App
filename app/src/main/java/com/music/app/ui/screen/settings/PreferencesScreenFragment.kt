@@ -71,6 +71,7 @@ import com.music.app.ui.component.preferences.dialog.LanguageSelectionDialog
 import com.music.app.ui.component.preferences.dialog.NowPlayingScreenPreferenceDialog
 import com.music.app.ui.component.preferences.dialog.SingleSelectionDialog
 import com.music.app.ui.component.preferences.dialog.SongClickActionPreferenceDialog
+import com.music.app.ui.component.views.ExpressivePreferenceCardDecoration
 import com.music.app.ui.dialogs.library.BlacklistWhitelistDialog
 import com.music.app.ui.screen.backup.BackupActivity
 import com.music.app.ui.screen.library.LibraryViewModel
@@ -207,6 +208,8 @@ open class PreferenceScreenFragment : PreferenceFragmentCompat(),
             }
         }
 
+    private var preferenceCardDecoration: ExpressivePreferenceCardDecoration? = null
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.preferences)
     }
@@ -218,8 +221,15 @@ open class PreferenceScreenFragment : PreferenceFragmentCompat(),
             listView.updatePadding(bottom = it.getWithSpace())
         }
         setDivider(Color.TRANSPARENT.toDrawable())
+        listView.clipToPadding = false
         materialSharedAxis(view)
         preparePreferences()
+        preferenceScreen?.let { screen ->
+            preferenceCardDecoration?.detach()
+            preferenceCardDecoration = ExpressivePreferenceCardDecoration(screen).also {
+                it.attach(listView)
+            }
+        }
     }
 
     fun preparePreferences() {
@@ -549,6 +559,8 @@ open class PreferenceScreenFragment : PreferenceFragmentCompat(),
     }
 
     override fun onDestroyView() {
+        preferenceCardDecoration?.detach()
+        preferenceCardDecoration = null
         super.onDestroyView()
         preferences.unregisterOnSharedPreferenceChangeListener(this)
     }

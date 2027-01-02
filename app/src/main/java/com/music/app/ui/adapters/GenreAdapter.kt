@@ -30,6 +30,7 @@ import com.music.app.extensions.media.asSectionName
 import com.music.app.extensions.resources.hide
 import com.music.app.ui.IGenreCallback
 import com.music.app.ui.component.base.MediaEntryViewHolder
+import com.music.app.ui.component.views.ExpressiveCardStyler
 import me.zhanghai.android.fastscroll.PopupTextProvider
 import org.koin.core.component.KoinComponent
 import kotlin.properties.Delegates
@@ -45,12 +46,24 @@ class GenreAdapter(
     private val callback: IGenreCallback?,
 ) : RecyclerView.Adapter<GenreAdapter.ViewHolder>(), PopupTextProvider, KoinComponent {
 
+    private var attachedRecyclerView: RecyclerView? = null
+
     var dataSet by Delegates.observable(dataSet) { _: KProperty<*>, _: List<Genre>, _: List<Genre> ->
         notifyDataSetChanged()
     }
 
     init {
         setHasStableIds(true)
+    }
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        attachedRecyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        if (attachedRecyclerView === recyclerView) attachedRecyclerView = null
+        super.onDetachedFromRecyclerView(recyclerView)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -63,6 +76,14 @@ class GenreAdapter(
         holder.title?.text = genre.name
         holder.text?.text = genre.songCount.asNumberOfSongs(holder.itemView.context)
         holder.loadPaletteImage(genre, DEFAULT_GENRE_IMAGE)
+        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
+            ExpressiveCardStyler.applyToListItem(
+                view = holder.itemView,
+                position = position,
+                itemCount = itemCount,
+                multiColumn = ExpressiveCardStyler.isMultiColumn(attachedRecyclerView)
+            )
+        }
     }
 
     override fun getItemCount(): Int {

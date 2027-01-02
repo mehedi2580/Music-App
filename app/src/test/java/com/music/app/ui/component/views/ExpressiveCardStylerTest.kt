@@ -1,0 +1,29 @@
+package com.music.app.ui.component.views
+
+import com.music.app.ui.component.views.ExpressiveCardStyler.CardSlot
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ExpressiveCardStylerTest {
+
+    @Test
+    fun `slotFor returns SINGLE for single-item lists`() {
+        assertEquals(CardSlot.SINGLE, ExpressiveCardStyler.slotFor(0, 1))
+    }
+
+    @Test
+    fun `slotFor assigns TOP, MIDDLE, BOTTOM for multi-item lists`() {
+        assertEquals(CardSlot.TOP, ExpressiveCardStyler.slotFor(0, 4))
+        assertEquals(CardSlot.MIDDLE, ExpressiveCardStyler.slotFor(1, 4))
+        assertEquals(CardSlot.MIDDLE, ExpressiveCardStyler.slotFor(2, 4))
+        assertEquals(CardSlot.BOTTOM, ExpressiveCardStyler.slotFor(3, 4))
+    }
+
+    @Test
+    fun `slotForNeighbors resolves all four group edge combinations`() {
+        assertEquals(CardSlot.SINGLE, ExpressiveCardStyler.slotForNeighbors(false, false))
+        assertEquals(CardSlot.TOP, ExpressiveCardStyler.slotForNeighbors(false, true))
+        assertEquals(CardSlot.MIDDLE, ExpressiveCardStyler.slotForNeighbors(true, true))
+        assertEquals(CardSlot.BOTTOM, ExpressiveCardStyler.slotForNeighbors(true, false))
+    }
+}

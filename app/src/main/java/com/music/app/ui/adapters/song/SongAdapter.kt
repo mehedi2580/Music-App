@@ -58,6 +58,7 @@ import com.music.app.ui.component.base.AbsMultiSelectAdapter
 import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.component.base.MediaEntryViewHolder
 import com.music.app.ui.component.menu.OnClickMenu
+import com.music.app.ui.component.views.ExpressiveCardStyler
 import com.music.app.ui.screen.player.PlayerViewModel
 import com.music.app.util.NOW_PLAYING_SCREEN
 import com.music.app.util.Preferences
@@ -1737,6 +1738,14 @@ open class SongAdapter(
             holder.image?.transitionName = song.id.toString()
         }
         holder.loadPaletteImage(song, DEFAULT_SONG_IMAGE)
+        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
+            ExpressiveCardStyler.applyToListItem(
+                view = holder.itemView,
+                position = position,
+                itemCount = itemCount,
+                multiColumn = ExpressiveCardStyler.isMultiColumn(attachedRecyclerViews.firstOrNull())
+            )
+        }
         scheduleHighlightPrecompute()
     }
 

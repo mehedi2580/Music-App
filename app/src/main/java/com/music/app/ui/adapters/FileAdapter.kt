@@ -60,6 +60,7 @@ import com.music.app.ui.component.base.AbsMultiSelectAdapter
 import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.component.base.MediaEntryViewHolder
 import com.music.app.ui.component.menu.OnClickMenu
+import com.music.app.ui.component.views.ExpressiveCardStyler
 import com.music.app.ui.screen.player.PlayerViewModel
 import com.music.app.util.NOW_PLAYING_SCREEN
 import com.music.app.util.Preferences
@@ -1731,6 +1732,14 @@ class FileAdapter(
             }
         } else {
             holder.image?.setImageDrawable(getFileIcon(holder, file))
+        }
+        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
+            ExpressiveCardStyler.applyToListItem(
+                view = holder.itemView,
+                position = position,
+                itemCount = itemCount,
+                multiColumn = ExpressiveCardStyler.isMultiColumn(attachedRecyclerViews.firstOrNull())
+            )
         }
     }
 

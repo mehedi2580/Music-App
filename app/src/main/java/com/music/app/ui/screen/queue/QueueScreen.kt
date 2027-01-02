@@ -1300,7 +1300,8 @@ fun QueueScreen(
             ) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(8.dp) + PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp) + PaddingValues(bottom = 16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     itemsIndexed(
@@ -1356,7 +1357,7 @@ fun QueueScreen(
                                 targetValue = if (isActiveCurrentSong) {
                                     themeColors.primaryContainer
                                 } else {
-                                    themeColors.surfaceContainer
+                                    themeColors.surfaceContainerHigh
                                 },
                                 animationSpec = tween(400)
                             )
@@ -1368,8 +1369,14 @@ fun QueueScreen(
                                 },
                                 animationSpec = tween(400)
                             )
-                            val cornerRadius by animateDpAsState(
-                                targetValue = if (isPlaying && isActiveCurrentSong) 50.dp else 12.dp,
+                            val baseTopCorner = if (index == 0) 20.dp else 4.dp
+                            val baseBottomCorner = if (index == displayedQueue.lastIndex) 20.dp else 4.dp
+                            val topCornerRadius by animateDpAsState(
+                                targetValue = if (isPlaying && isActiveCurrentSong) 50.dp else baseTopCorner,
+                                animationSpec = tween(400)
+                            )
+                            val bottomCornerRadius by animateDpAsState(
+                                targetValue = if (isPlaying && isActiveCurrentSong) 50.dp else baseBottomCorner,
                                 animationSpec = tween(400)
                             )
                             val nowPlayingDescription = when (indicatorState) {
@@ -1408,7 +1415,12 @@ fun QueueScreen(
                                         }
                                     }
                                 },
-                                shape = RoundedCornerShape(cornerRadius),
+                                shape = RoundedCornerShape(
+                                    topStart = topCornerRadius,
+                                    topEnd = topCornerRadius,
+                                    bottomStart = bottomCornerRadius,
+                                    bottomEnd = bottomCornerRadius
+                                ),
                                 color = color.copy(alpha),
                                 contentColor = contentColor.copy(alpha)
                             ) {
@@ -1416,7 +1428,7 @@ fun QueueScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
                                 ) {
                                     // Queue own code: the cover
                                     // always stays visible, playing
