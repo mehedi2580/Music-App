@@ -41,6 +41,7 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
 
     var actionMode: ActionMode? = null
         private set
+    private var expressiveActionMode: ExpressiveSelectionActionMode? = null
     val isInQuickSelectMode: Boolean
         get() = actionMode != null
     private val checked: MutableList<I> = ArrayList()
@@ -69,6 +70,7 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
     override fun onDestroyActionMode(mode: ActionMode) {
         clearChecked()
         actionMode = null
+        expressiveActionMode = null
         onBackPressedCallback.remove()
         (activity as? MainActivity)?.clearMultiSelectBar(this)
     }
@@ -121,10 +123,12 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
         if (actionMode == null) {
             actionMode = if (mainActivity != null) {
                 ExpressiveSelectionActionMode(mainActivity).also { mode ->
+                    expressiveActionMode = mode
                     onCreateActionMode(mode, mode.menu)
                     onPrepareActionMode(mode, mode.menu)
                 }
             } else {
+                expressiveActionMode = null
                 activity.startActionMode(this)
             }
             activity.onBackPressedDispatcher.addCallback(onBackPressedCallback)
@@ -144,7 +148,7 @@ abstract class AbsMultiSelectAdapter<VH : RecyclerView.ViewHolder, I>(
     }
 
     private fun publishFloatingBarIfNeeded(mainActivity: MainActivity?, selectedCount: Int) {
-        val mode = actionMode as? ExpressiveSelectionActionMode ?: return
+        val mode = expressiveActionMode ?: return
         val host = mainActivity ?: return
         val menu = mode.menu
         val actions = ArrayList<MultiSelectBarAction>(menu.size())
