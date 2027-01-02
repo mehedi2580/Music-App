@@ -176,13 +176,6 @@ class MainActivity : AbsSlidingMusicPanelActivity(), MediaController.Listener {
         prepareUpdateViewModel()
     }
 
-    override fun onDestroy() {
-        if (::binding.isInitialized) {
-            binding.floatingNavBarHost?.setBackdropSource(null)
-        }
-        super.onDestroy()
-    }
-
     override fun onActionModeStarted(mode: ActionMode?) {
         super.onActionModeStarted(mode)
         isActionModeActive = true

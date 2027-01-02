@@ -628,6 +628,7 @@ abstract class AbsSlidingMusicPanelActivity : AbsBaseActivity(),
         // onCreate can fail before binding/behavior exist; the
         // lateinit accesses below would then crash secondarily.
         if (::binding.isInitialized) {
+            binding.floatingNavBarHost?.setBackdropSource(null)
             clearNavigationViewGestures()
         }
         if (::bottomSheetBehavior.isInitialized) {

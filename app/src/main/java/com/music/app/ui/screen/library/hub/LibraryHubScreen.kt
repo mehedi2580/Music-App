@@ -68,7 +68,7 @@ import com.music.app.data.model.Album
 import com.music.app.extensions.media.displayArtistName
 import com.music.app.ui.component.compose.MediaImage
 import com.music.app.ui.screen.library.LibraryViewModel
-import org.koin.androidx.compose.koinActivityViewModel
+import org.koin.compose.viewmodel.koinActivityViewModel
 
 @Immutable
 private data class LibraryCategoryRow(

@@ -52,6 +52,7 @@ import com.music.app.databinding.FragmentMainRecyclerBinding
 import com.music.app.extensions.createMusicBalloon
 import com.music.app.extensions.dp
 import com.music.app.extensions.hideSoftKeyboard
+import com.music.app.extensions.isLandscape
 import com.music.app.extensions.launchAndRepeatWithViewLifecycle
 import com.music.app.extensions.navigation.searchArgs
 import com.music.app.extensions.resources.createFastScroller
@@ -66,6 +67,7 @@ import com.music.app.ui.screen.profile.InlineSearchable
 import com.music.app.ui.screen.profile.LibraryMenuSession
 import com.music.app.ui.screen.profile.buildLibraryMenuSession
 import com.music.app.ui.theme.MusicTheme
+import com.music.app.util.Preferences
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.zhanghai.android.fastscroll.FastScroller
