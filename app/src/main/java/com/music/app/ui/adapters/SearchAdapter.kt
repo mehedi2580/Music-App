@@ -59,7 +59,7 @@ import com.music.app.ui.ISearchCallback
 import com.music.app.ui.component.base.AbsMultiSelectAdapter
 import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.component.menu.OnClickMenu
-import com.music.app.ui.component.views.ExpressiveCardStyler
+import com.music.app.ui.component.views.MusicListDividerDecoration
 import com.music.app.ui.component.views.PlayingEqBarsView
 import com.music.app.ui.screen.player.PlayerViewModel
 import com.music.app.util.NOW_PLAYING_SCREEN
@@ -95,6 +95,14 @@ class SearchAdapter(
     dataSet: List<Any>,
     private val callback: ISearchCallback? = null
 ) : AbsMultiSelectAdapter<SearchAdapter.ViewHolder, Song>(activity, R.menu.menu_media_selection), KoinComponent {
+
+    private val listDividerDecoration = MusicListDividerDecoration(
+        shouldDrawAfter = { position, total, _ ->
+            position in 0 until total - 1 &&
+                getItemViewType(position) != HEADER &&
+                getItemViewType(position + 1) != HEADER
+        }
+    )
 
     var dataSet by Delegates.observable(dataSet) { _: KProperty<*>, _: List<Any>, _: List<Any> ->
         notifyDataSetChanged()
@@ -559,6 +567,8 @@ class SearchAdapter(
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
+        recyclerView.removeItemDecoration(listDividerDecoration)
+        recyclerView.addItemDecoration(listDividerDecoration)
         attachedRecyclerViews.add(recyclerView)
         if (recyclerView !in windowAttachListeners) {
             // The listener captures only this adapter, never the
@@ -1042,6 +1052,7 @@ class SearchAdapter(
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        recyclerView.removeItemDecoration(listDividerDecoration)
         cancelScheduledPrecompute()
         windowAttachListeners.remove(recyclerView)?.let {
             recyclerView.removeOnAttachStateChangeListener(it)
@@ -1796,18 +1807,6 @@ class SearchAdapter(
                 holder.isActivated = false
                 holder.title?.text = dataSet[position].toString()
             }
-        }
-        val viewType = getItemViewType(position)
-        if (viewType == HEADER) {
-            ExpressiveCardStyler.clearCardStyle(holder.itemView)
-        } else {
-            val hasPrev = position > 0 && getItemViewType(position - 1) != HEADER
-            val hasNext = position < itemCount - 1 && getItemViewType(position + 1) != HEADER
-            ExpressiveCardStyler.applyToGroupedItem(
-                view = holder.itemView,
-                hasPreviousInGroup = hasPrev,
-                hasNextInGroup = hasNext
-            )
         }
     }
 

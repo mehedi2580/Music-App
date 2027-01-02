@@ -61,6 +61,7 @@ import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.component.base.MediaEntryViewHolder
 import com.music.app.ui.component.menu.OnClickMenu
 import com.music.app.ui.component.views.ExpressiveCardStyler
+import com.music.app.ui.component.views.MusicListDividerDecoration
 import com.music.app.ui.screen.player.PlayerViewModel
 import com.music.app.util.NOW_PLAYING_SCREEN
 import com.music.app.util.Preferences
@@ -97,6 +98,10 @@ class FileAdapter(
     var playOptionAlwaysVisible: Boolean,
     private val callback: IFileCallback?,
 ) : AbsMultiSelectAdapter<FileAdapter.ViewHolder, FileSystemItem>(activity, R.menu.menu_media_selection), KoinComponent {
+
+    private val listDividerDecoration = MusicListDividerDecoration(
+        isListLayout = { ExpressiveCardStyler.isListCardLayout(itemLayoutRes) }
+    )
 
     var files: List<FileSystemItem> = files
         private set
@@ -564,6 +569,10 @@ class FileAdapter(
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
+        recyclerView.removeItemDecoration(listDividerDecoration)
+        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
+            recyclerView.addItemDecoration(listDividerDecoration)
+        }
         attachedRecyclerViews.add(recyclerView)
         if (recyclerView !in windowAttachListeners) {
             // The listener captures only this adapter, never the
@@ -1047,6 +1056,7 @@ class FileAdapter(
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        recyclerView.removeItemDecoration(listDividerDecoration)
         cancelScheduledPrecompute()
         windowAttachListeners.remove(recyclerView)?.let {
             recyclerView.removeOnAttachStateChangeListener(it)
@@ -1732,14 +1742,6 @@ class FileAdapter(
             }
         } else {
             holder.image?.setImageDrawable(getFileIcon(holder, file))
-        }
-        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
-            ExpressiveCardStyler.applyToListItem(
-                view = holder.itemView,
-                position = position,
-                itemCount = itemCount,
-                multiColumn = ExpressiveCardStyler.isMultiColumn(attachedRecyclerViews.firstOrNull())
-            )
         }
     }
 

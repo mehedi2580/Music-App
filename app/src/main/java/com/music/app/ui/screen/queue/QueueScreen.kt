@@ -57,6 +57,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -1300,8 +1301,7 @@ fun QueueScreen(
             ) {
                 LazyColumn(
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp) + PaddingValues(bottom = 16.dp),
+                    contentPadding = PaddingValues(8.dp) + PaddingValues(bottom = 16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     itemsIndexed(
@@ -1357,7 +1357,7 @@ fun QueueScreen(
                                 targetValue = if (isActiveCurrentSong) {
                                     themeColors.primaryContainer
                                 } else {
-                                    themeColors.surfaceContainerHigh
+                                    Color.Transparent
                                 },
                                 animationSpec = tween(400)
                             )
@@ -1369,14 +1369,8 @@ fun QueueScreen(
                                 },
                                 animationSpec = tween(400)
                             )
-                            val baseTopCorner = if (index == 0) 20.dp else 4.dp
-                            val baseBottomCorner = if (index == displayedQueue.lastIndex) 20.dp else 4.dp
-                            val topCornerRadius by animateDpAsState(
-                                targetValue = if (isPlaying && isActiveCurrentSong) 50.dp else baseTopCorner,
-                                animationSpec = tween(400)
-                            )
-                            val bottomCornerRadius by animateDpAsState(
-                                targetValue = if (isPlaying && isActiveCurrentSong) 50.dp else baseBottomCorner,
+                            val cornerRadius by animateDpAsState(
+                                targetValue = if (isPlaying && isActiveCurrentSong) 50.dp else 12.dp,
                                 animationSpec = tween(400)
                             )
                             val nowPlayingDescription = when (indicatorState) {
@@ -1385,6 +1379,13 @@ fun QueueScreen(
                                 PlayingIndicatorState.BUFFERING -> "Buffering"
                                 else -> "Paused"
                             }
+                            val nextIsActiveCurrentSong =
+                                (index + 1 == displayedCurrentIndex) && indicatorActive
+                            val showDivider =
+                                index < displayedQueue.lastIndex &&
+                                    !isActiveCurrentSong &&
+                                    !nextIsActiveCurrentSong
+                            Column(modifier = Modifier.fillMaxWidth()) {
                             Surface(
                                 modifier = Modifier.graphicsLayer {
                                     // this.alpha: plain `alpha` would
@@ -1415,20 +1416,15 @@ fun QueueScreen(
                                         }
                                     }
                                 },
-                                shape = RoundedCornerShape(
-                                    topStart = topCornerRadius,
-                                    topEnd = topCornerRadius,
-                                    bottomStart = bottomCornerRadius,
-                                    bottomEnd = bottomCornerRadius
-                                ),
-                                color = color.copy(alpha),
+                                shape = RoundedCornerShape(cornerRadius),
+                                color = if (isActiveCurrentSong) color.copy(alpha) else color,
                                 contentColor = contentColor.copy(alpha)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .padding(horizontal = 8.dp, vertical = 8.dp)
                                 ) {
                                     // Queue own code: the cover
                                     // always stays visible, playing
@@ -1573,6 +1569,14 @@ fun QueueScreen(
                                         }
                                     )
                                 }
+                            }
+                            if (showDivider) {
+                                HorizontalDivider(
+                                    thickness = 0.75.dp,
+                                    color = themeColors.outlineVariant.copy(alpha = 0.50f),
+                                    modifier = Modifier.padding(start = 72.dp, end = 12.dp)
+                                )
+                            }
                             }
                         }
                     }

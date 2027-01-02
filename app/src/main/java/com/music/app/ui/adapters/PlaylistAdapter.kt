@@ -35,6 +35,7 @@ import com.music.app.ui.component.base.AbsMultiSelectAdapter
 import com.music.app.ui.component.base.MediaEntryViewHolder
 import com.music.app.ui.component.menu.OnClickMenu
 import com.music.app.ui.component.views.ExpressiveCardStyler
+import com.music.app.ui.component.views.MusicListDividerDecoration
 import com.music.app.ui.screen.player.PlayerViewModel
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
@@ -51,7 +52,9 @@ class PlaylistAdapter(
     private val callback: IPlaylistCallback? = null
 ) : AbsMultiSelectAdapter<PlaylistAdapter.ViewHolder, PlaylistWithSongs>(activity, R.menu.menu_playlists_selection) {
 
-    private var attachedRecyclerView: RecyclerView? = null
+    private val listDividerDecoration = MusicListDividerDecoration(
+        isListLayout = { ExpressiveCardStyler.isListCardLayout(itemLayoutRes) }
+    )
 
     var dataSet by Delegates.observable(dataSet) { _: KProperty<*>, _: List<Any>, _: List<Any> ->
         notifyDataSetChanged()
@@ -63,11 +66,14 @@ class PlaylistAdapter(
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
-        attachedRecyclerView = recyclerView
+        recyclerView.removeItemDecoration(listDividerDecoration)
+        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
+            recyclerView.addItemDecoration(listDividerDecoration)
+        }
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
-        if (attachedRecyclerView === recyclerView) attachedRecyclerView = null
+        recyclerView.removeItemDecoration(listDividerDecoration)
         super.onDetachedFromRecyclerView(recyclerView)
     }
 
@@ -96,14 +102,6 @@ class PlaylistAdapter(
             holder.image?.transitionName = playlist.playlistEntity.playlistName
         }
         holder.image?.playlistImage(playlist)
-        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
-            ExpressiveCardStyler.applyToListItem(
-                view = holder.itemView,
-                position = position,
-                itemCount = itemCount,
-                multiColumn = ExpressiveCardStyler.isMultiColumn(attachedRecyclerView)
-            )
-        }
     }
 
     override fun getItemId(position: Int): Long {

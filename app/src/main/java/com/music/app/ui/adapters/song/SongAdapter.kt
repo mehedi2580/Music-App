@@ -59,6 +59,7 @@ import com.music.app.ui.component.base.AbsSlidingMusicPanelActivity
 import com.music.app.ui.component.base.MediaEntryViewHolder
 import com.music.app.ui.component.menu.OnClickMenu
 import com.music.app.ui.component.views.ExpressiveCardStyler
+import com.music.app.ui.component.views.MusicListDividerDecoration
 import com.music.app.ui.screen.player.PlayerViewModel
 import com.music.app.util.NOW_PLAYING_SCREEN
 import com.music.app.util.Preferences
@@ -96,6 +97,10 @@ open class SongAdapter(
     protected val sortMode: SongSortMode? = null,
     protected val callback: ISongCallback? = null,
 ) : AbsMultiSelectAdapter<SongAdapter.ViewHolder, Song>(activity, R.menu.menu_media_selection), PopupTextProvider, KoinComponent {
+
+    private val listDividerDecoration = MusicListDividerDecoration(
+        isListLayout = { ExpressiveCardStyler.isListCardLayout(itemLayoutRes) }
+    )
 
     open var dataSet: List<Song> = dataSet
         set(value) {
@@ -560,6 +565,10 @@ open class SongAdapter(
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
+        recyclerView.removeItemDecoration(listDividerDecoration)
+        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
+            recyclerView.addItemDecoration(listDividerDecoration)
+        }
         attachedRecyclerViews.add(recyclerView)
         if (recyclerView !in windowAttachListeners) {
             // The listener captures only this adapter, never the
@@ -1043,6 +1052,7 @@ open class SongAdapter(
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        recyclerView.removeItemDecoration(listDividerDecoration)
         cancelScheduledPrecompute()
         windowAttachListeners.remove(recyclerView)?.let {
             recyclerView.removeOnAttachStateChangeListener(it)
@@ -1738,14 +1748,6 @@ open class SongAdapter(
             holder.image?.transitionName = song.id.toString()
         }
         holder.loadPaletteImage(song, DEFAULT_SONG_IMAGE)
-        if (ExpressiveCardStyler.isListCardLayout(itemLayoutRes)) {
-            ExpressiveCardStyler.applyToListItem(
-                view = holder.itemView,
-                position = position,
-                itemCount = itemCount,
-                multiColumn = ExpressiveCardStyler.isMultiColumn(attachedRecyclerViews.firstOrNull())
-            )
-        }
         scheduleHighlightPrecompute()
     }
 
