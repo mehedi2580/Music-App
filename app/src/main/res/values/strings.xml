@@ -549,6 +549,15 @@
     <string name="bit_perfect_info">Bit-Perfect: %1$s | %2$s</string>
     <string name="bit_perfect_title">Bit-perfect audio</string>
     <string name="bit_perfect_description">Direct audio output to USB DAC without system resampling.</string>
+    <string name="usb_dac_status_waiting">Waiting for a USB-C DAC…</string>
+    <string name="usb_dac_status_permission_required">USB access required for %1$s</string>
+    <string name="usb_dac_status_ready">%1$s connected — ready for bit-perfect output</string>
+    <string name="usb_dac_status_active_hw">Active on %1$s · %2$d-bit / %3$s (Hardware volume)</string>
+    <string name="usb_dac_status_active_sw">Active on %1$s · %2$d-bit / %3$s (Software volume)</string>
+    <string name="usb_dac_status_fallback">Standard output (%1$s)</string>
+    <string name="usb_dac_grant_permission">Grant USB access</string>
+    <string name="usb_dac_volume_title">DAC Volume · %1$s</string>
+    <string name="usb_dac_reset_volume">Reset DAC volume to safe level</string>
     <string name="enable_audio_offload_title">Audio Offload</string>
     <string name="enable_audio_offload_description">Hardware-accelerated playback to reduce CPU usage and save battery. App restart required.</string>
     <string name="enable_audio_float_output_title">High-Precision Audio Output</string>

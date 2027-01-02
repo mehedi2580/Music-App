@@ -25,12 +25,16 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.music.app.playback.processor.BalanceAudioProcessor
 import com.music.app.playback.processor.ReplayGainAudioProcessor
+import com.music.app.playback.usbdac.UsbDacController
+import com.music.app.playback.usbdac.UsbDirectAudioSink
+import com.music.app.playback.usbdac.UsbDirectRoutingAudioSink
 
 @OptIn(UnstableApi::class)
 class MusicRenderersFactory(
     context: Context,
     private val balanceProcessor: BalanceAudioProcessor,
-    private val replayGainProcessor: ReplayGainAudioProcessor
+    private val replayGainProcessor: ReplayGainAudioProcessor,
+    private val usbDacController: UsbDacController
 ) : DefaultRenderersFactory(context) {
 
     override fun buildAudioSink(
@@ -38,10 +42,16 @@ class MusicRenderersFactory(
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean
     ): AudioSink {
-        return DefaultAudioSink.Builder(context)
+        val normalSink = DefaultAudioSink.Builder(context)
             .setAudioProcessors(arrayOf(balanceProcessor, replayGainProcessor))
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
             .build()
+        val directUsbSink = UsbDirectAudioSink(context, usbDacController)
+        return UsbDirectRoutingAudioSink(
+            normal = normalSink,
+            direct = directUsbSink,
+            controller = usbDacController
+        )
     }
 }

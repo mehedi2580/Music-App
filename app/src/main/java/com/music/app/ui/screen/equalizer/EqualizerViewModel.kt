@@ -43,6 +43,7 @@ import com.music.app.extensions.files.getFileProviderUri
 import com.music.app.extensions.resolveActivity
 import com.music.app.extensions.showToast
 import com.music.app.playback.equalizer.EqualizerManager
+import com.music.app.playback.usbdac.UsbDacController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -68,6 +69,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class EqualizerViewModel(
     private val equalizerManager: EqualizerManager,
     private val audioOutputObserver: AudioOutputObserver,
+    private val usbDacController: UsbDacController,
     private val mediaStoreWriter: MediaStoreWriter
 ) : ViewModel() {
 
@@ -76,6 +78,13 @@ class EqualizerViewModel(
 
     val audioDevice = audioOutputObserver.audioDevice
     val bitPerfectState = audioOutputObserver.bitPerfectState
+    val usbDacStatus = usbDacController.status
+    val usbDacVolumeLevel = usbDacController.dacVolumeLevel
+
+    init {
+        usbDacController.start()
+        usbDacController.setEnabled(soundSettings.value.bitPerfect)
+    }
 
     val eqProfiles = equalizerSettings.map { it.profiles + it.customProfile }
 
@@ -164,6 +173,19 @@ class EqualizerViewModel(
 
     fun setEnableBitPerfect(enabled: Boolean) = viewModelScope.launch {
         equalizerManager.setEnableBitPerfect(enabled)
+        usbDacController.setEnabled(enabled)
+    }
+
+    fun requestUsbDacPermission() {
+        usbDacController.requestPermissionNow()
+    }
+
+    fun setUsbDacVolume(volume: Float, apply: Boolean = true) {
+        usbDacController.setDacVolume(volume, persist = apply)
+    }
+
+    fun resetUsbDacVolume() {
+        usbDacController.resetDacVolumeSafely()
     }
 
     fun setEnableAudioOffload(enabled: Boolean) = viewModelScope.launch {

@@ -347,6 +347,7 @@ dependencies {
     implementation(libs.versioncompare)
     implementation(libs.commons.text)
     implementation(libs.juniversalchardet)
+    implementation(libs.usbdac)
 
     testImplementation(libs.junit)
 }

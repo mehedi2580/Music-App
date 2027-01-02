@@ -83,6 +83,7 @@ import com.music.app.playback.processor.BalanceAudioProcessor
 import com.music.app.playback.processor.ReplayGainAudioProcessor
 import com.music.app.playback.renderer.AlacWorkaroundCodecSelector
 import com.music.app.playback.renderer.MusicRenderersFactory
+import com.music.app.playback.usbdac.UsbDacController
 import com.music.app.util.CLEAR_QUEUE_ON_COMPLETION
 import com.music.app.util.ENABLE_HISTORY
 import com.music.app.util.IGNORE_AUDIO_FOCUS
@@ -132,6 +133,7 @@ class PlaybackService :
     private val sleepTimer: SleepTimer by inject()
     private val equalizerManager: EqualizerManager by inject()
     private val audioOutputObserver: AudioOutputObserver by inject()
+    private val usbDacController: UsbDacController by inject()
     private val repository: Repository by inject()
 
     private val queueStateHolder: QueueStateHolder by inject()
@@ -276,7 +278,7 @@ class PlaybackService :
                         .build(), handleAudioFocus
                 )
                 .setRenderersFactory(
-                    MusicRenderersFactory(this, balanceProcessor, replayGainProcessor)
+                    MusicRenderersFactory(this, balanceProcessor, replayGainProcessor, usbDacController)
                         .setEnableAudioFloatOutput(equalizerManager.soundSettings.value.audioFloatOutput)
                         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                         .setMediaCodecSelector(AlacWorkaroundCodecSelector())
@@ -368,6 +370,7 @@ class PlaybackService :
 
         preferences.registerOnSharedPreferenceChangeListener(this)
         audioOutputObserver.startObserver()
+        usbDacController.start()
 
         prepareEqualizerAndSoundSettings()
         registerReceivers()
@@ -401,6 +404,7 @@ class PlaybackService :
         mediaSession?.release()
         player.removeListener(this)
         player.release()
+        usbDacController.stop()
         playerThread.quitSafely()
         equalizerManager.release()
         sleepTimer.release()
@@ -1205,7 +1209,46 @@ class PlaybackService :
             }
         }
         serviceScope.launch {
+            equalizerManager.soundSettings.map { it.bitPerfect }.distinctUntilChanged().collect { enabled ->
+                usbDacController.setEnabled(enabled)
+            }
+        }
+        serviceScope.launch {
+            usbDacController.routeEvents.collect { event ->
+                when (event) {
+                    is UsbDacController.RouteEvent.RebindDirectUsb -> {
+                        rebindAudioSinkForUsbDac(waitForAndroidReclaim = false)
+                    }
+
+                    is UsbDacController.RouteEvent.HandBackToNormal -> {
+                        rebindAudioSinkForUsbDac(waitForAndroidReclaim = event.waitForAndroidReclaim)
+                    }
+
+                    is UsbDacController.RouteEvent.DeviceDetached -> {
+                        if (Preferences.isPauseOnDisconnect(false)) {
+                            player.pause()
+                            rebindAudioSinkForUsbDac(waitForAndroidReclaim = false, forcePlayWhenReady = false)
+                        } else {
+                            rebindAudioSinkForUsbDac(waitForAndroidReclaim = false)
+                        }
+                    }
+                }
+            }
+        }
+        serviceScope.launch {
+            var previousSystemVolume: Float? = null
             audioOutputObserver.systemVolumeState.collect { systemVolume ->
+                val prev = previousSystemVolume
+                previousSystemVolume = systemVolume.currentVolume
+                if (usbDacController.isStreamingDirectUsb) {
+                    if (prev != null && prev != systemVolume.currentVolume) {
+                        val span = (systemVolume.volumeRange.endInclusive - systemVolume.volumeRange.start)
+                            .coerceAtLeast(1f)
+                        val deltaFraction = (systemVolume.currentVolume - prev) / span
+                        usbDacController.stepVolumeByDelta(deltaFraction)
+                    }
+                    return@collect
+                }
                 if (pauseOnZeroVolume && persistentStorage.restorationState.isRestored) {
                     // don't handle volume changes until our player is fully restored
                     if (isPlaying && systemVolume.currentVolume <= 0f) {
@@ -1218,6 +1261,27 @@ class PlaybackService :
                 }
             }
         }
+    }
+
+    private suspend fun rebindAudioSinkForUsbDac(
+        waitForAndroidReclaim: Boolean,
+        forcePlayWhenReady: Boolean? = null
+    ) {
+        if (!::player.isInitialized) return
+        val exo = player.exoPlayer
+        if (exo.mediaItemCount == 0 || exo.playbackState == Player.STATE_IDLE) return
+        val index = exo.currentMediaItemIndex
+        val position = exo.currentPosition.coerceAtLeast(0L)
+        val shouldPlay = forcePlayWhenReady ?: exo.playWhenReady
+        exo.stop()
+        if (waitForAndroidReclaim) {
+            delay(350)
+        }
+        if (index in 0 until exo.mediaItemCount) {
+            exo.seekTo(index, position)
+        }
+        exo.prepare()
+        exo.playWhenReady = shouldPlay
     }
 
     private fun updateEqualizerSessionState(isPlaying: Boolean) {

@@ -59,6 +59,9 @@ For the official release, use upstream:
 Original app by [Christians Martínez A. (mardous)](https://github.com/mardous)
 and contributors.
 Fork maintained by [Mehedi Hasan](https://github.com/mehedi2580).
+Direct USB DAC support powered by [usbdac](https://github.com/johnneerdael/usbdac)
+(`dev.usbdac:usbdac:0.2.6`, GPL-3.0-only, bundling `libusb` under LGPL-2.1-or-later) —
+see [third_party/maven/README.md](third_party/maven/README.md).
 
 ## License
 

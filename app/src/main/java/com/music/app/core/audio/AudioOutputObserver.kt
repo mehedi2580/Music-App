@@ -159,6 +159,14 @@ class AudioOutputObserver(private val context: Context) : BroadcastReceiver() {
         }
     }
 
+    /**
+     * Publishes bit-perfect status from an external output engine (such as `dev.usbdac`
+     * Direct USB DAC playback) so EqualizerManager and SoundSettings reflect it live.
+     */
+    fun updateExternalBitPerfectState(state: BitPerfectState?) {
+        _bitPerfectState.value = state ?: BitPerfectState.Inactive(audioManager?.isVolumeFixed == true)
+    }
+
     fun configureDeviceForBitPerfect(device: AudioDeviceInfo): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             Log.w(TAG, "Bit-perfect mode requires Android 14+")

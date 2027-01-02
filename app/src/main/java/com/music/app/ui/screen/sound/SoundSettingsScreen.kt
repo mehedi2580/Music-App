@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +60,7 @@ import com.music.app.R
 import com.music.app.core.model.audiodevice.AudioDevice
 import com.music.app.core.model.audiodevice.BitPerfectState
 import com.music.app.extensions.hasR
+import com.music.app.playback.usbdac.UsbDacStatus
 import com.music.app.ui.component.compose.BottomSheetDialogSurface
 import com.music.app.ui.component.compose.IconifiedSliderTrack
 import com.music.app.ui.component.compose.ShapedText
@@ -80,6 +80,8 @@ fun SoundSettingsSheet(
 
     val outputDevice by viewModel.audioDevice.collectAsState()
     val bitPerfectState by viewModel.bitPerfectState.collectAsState()
+    val usbDacStatus by viewModel.usbDacStatus.collectAsState()
+    val usbDacVolume by viewModel.usbDacVolumeLevel.collectAsState()
 
     val soundSettings by viewModel.soundSettings.collectAsState()
 
@@ -91,14 +93,14 @@ fun SoundSettingsSheet(
     val balance = soundSettings.balance
     val tempo = soundSettings.tempo
 
-    val isBitPerfectActuallyActive by remember {
-        derivedStateOf { bitPerfect && bitPerfectState.isActive }
-    }
-    val enableAudioEffects by remember {
-        derivedStateOf { audioOffload.not() && isBitPerfectActuallyActive.not() && audioFloatOutput.not() }
-    }
+    val activeUsbDac = usbDacStatus as? UsbDacStatus.Active
+    val isBitPerfectActuallyActive = bitPerfect && (bitPerfectState.isActive || activeUsbDac != null)
+    val enableAudioEffects = !audioOffload && !isBitPerfectActuallyActive && !audioFloatOutput
 
-    var currentVolume by remember(volume.currentVolume) { mutableFloatStateOf(volume.currentVolume) }
+    val effectiveVolume = if (activeUsbDac != null) usbDacVolume else volume.currentVolume
+    var currentVolume by remember(effectiveVolume, activeUsbDac != null) {
+        mutableFloatStateOf(effectiveVolume)
+    }
     var centerBalance by remember(balance.center) { mutableFloatStateOf(balance.center) }
     var tempoSpeed by remember(tempo.speed) { mutableFloatStateOf(tempo.speed) }
     var tempoPitch by remember(tempo.actualPitch) { mutableFloatStateOf(tempo.actualPitch) }
@@ -129,28 +131,40 @@ fun SoundSettingsSheet(
                 AudioDeviceInfo(
                     outputDevice = outputDevice,
                     bitPerfectState = bitPerfectState,
+                    activeUsbDacName = activeUsbDac?.deviceName,
                     onClick = { viewModel.showOutputDeviceSelector(context) }
                 )
             }
 
             item {
                 TitledCard(
-                    title = stringResource(R.string.volume_label),
+                    title = if (activeUsbDac != null) {
+                        stringResource(R.string.usb_dac_volume_title, activeUsbDac.volumeLabel)
+                    } else {
+                        stringResource(R.string.volume_label)
+                    },
                     titleEndContent = {
                         IconButton(
                             onClick = {
                                 hapticFeedback.performHapticFeedback(
                                     HapticFeedbackType.Confirm
                                 )
-                                viewModel.setVolume(1f)
-                                viewModel.setBalance(0f)
+                                if (activeUsbDac != null) {
+                                    viewModel.resetUsbDacVolume()
+                                } else {
+                                    viewModel.setVolume(1f)
+                                    viewModel.setBalance(0f)
+                                }
                             },
                             modifier = Modifier.size(30.dp)
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_restart_alt_24dp),
                                 tint = MaterialTheme.colorScheme.secondary,
-                                contentDescription = stringResource(R.string.reset_balance),
+                                contentDescription = stringResource(
+                                    if (activeUsbDac != null) R.string.usb_dac_reset_volume
+                                    else R.string.reset_balance
+                                ),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -165,13 +179,21 @@ fun SoundSettingsSheet(
                             state = volumeSliderState,
                             onValueChange = {
                                 currentVolume = it
-                                viewModel.setVolume(it, apply = false)
+                                if (activeUsbDac != null) {
+                                    viewModel.setUsbDacVolume(it, apply = false)
+                                } else {
+                                    viewModel.setVolume(it, apply = false)
+                                }
                             },
                             onValueChangeFinished = {
                                 hapticFeedback.performHapticFeedback(
                                     HapticFeedbackType.SegmentFrequentTick
                                 )
-                                viewModel.setVolume(currentVolume)
+                                if (activeUsbDac != null) {
+                                    viewModel.setUsbDacVolume(currentVolume, apply = true)
+                                } else {
+                                    viewModel.setVolume(currentVolume)
+                                }
                             },
                             track = { sliderState ->
                                 IconifiedSliderTrack(
@@ -185,7 +207,7 @@ fun SoundSettingsSheet(
                                     modifier = Modifier.height(SliderTokens.LargeTrackHeight)
                                 )
                             },
-                            enabled = !bitPerfectState.isActive || !bitPerfectState.isVolumeFixed,
+                            enabled = activeUsbDac != null || !bitPerfectState.isActive || !bitPerfectState.isVolumeFixed,
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -483,21 +505,60 @@ fun SoundSettingsSheet(
                             .fillMaxWidth()
                             .padding(bottom = 16.dp)
                     ) {
-                        /*
-                        Bit-perfect is temporarily disabled due to incompatibilities
-                        experienced by some users. While the necessary fixes are being made,
-                        the feature will remain disabled for users.
+                        val bitPerfectDescription = when (val status = usbDacStatus) {
+                            is UsbDacStatus.Disabled -> stringResource(R.string.bit_perfect_description)
+                            is UsbDacStatus.NoDevice -> stringResource(R.string.usb_dac_status_waiting)
+                            is UsbDacStatus.PermissionRequired -> stringResource(
+                                R.string.usb_dac_status_permission_required,
+                                status.deviceName
+                            )
+                            is UsbDacStatus.Ready -> stringResource(
+                                R.string.usb_dac_status_ready,
+                                status.deviceName
+                            )
+                            is UsbDacStatus.Active -> stringResource(
+                                if (status.hasHardwareVolume) {
+                                    R.string.usb_dac_status_active_hw
+                                } else {
+                                    R.string.usb_dac_status_active_sw
+                                },
+                                status.deviceName,
+                                status.validBits,
+                                status.sampleRateLabel
+                            )
+                            is UsbDacStatus.Fallback -> stringResource(
+                                R.string.usb_dac_status_fallback,
+                                status.reason
+                            )
+                        }
 
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                            LabeledSwitch(
-                                checked = bitPerfect,
-                                title = stringResource(R.string.bit_perfect_title),
-                                description = stringResource(R.string.bit_perfect_description)
-                            ) { checked ->
-                                viewModel.setEnableBitPerfect(checked)
+                        LabeledSwitch(
+                            checked = bitPerfect,
+                            title = stringResource(R.string.bit_perfect_title),
+                            description = bitPerfectDescription
+                        ) { checked ->
+                            viewModel.setEnableBitPerfect(checked)
+                        }
+
+                        AnimatedVisibility(visible = usbDacStatus is UsbDacStatus.PermissionRequired) {
+                            OutlinedButton(
+                                onClick = {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                    viewModel.requestUsbDacPermission()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_usb_24dp),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = stringResource(R.string.usb_dac_grant_permission))
                             }
                         }
-                         */
 
                         LabeledSwitch(
                             checked = audioOffload,
@@ -536,6 +597,7 @@ fun SoundSettingsSheet(
 private fun AudioDeviceInfo(
     outputDevice: AudioDevice,
     bitPerfectState: BitPerfectState,
+    activeUsbDacName: String?,
     onClick: () -> Unit
 ) {
     Card(
@@ -561,7 +623,9 @@ private fun AudioDeviceInfo(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(outputDevice.type.iconRes),
+                    painter = painterResource(
+                        if (activeUsbDacName != null) R.drawable.ic_usb_24dp else outputDevice.type.iconRes
+                    ),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp)
@@ -580,7 +644,7 @@ private fun AudioDeviceInfo(
                 )
 
                 Text(
-                    text = outputDevice.getDeviceName(LocalContext.current),
+                    text = activeUsbDacName ?: outputDevice.getDeviceName(LocalContext.current),
                     style = MaterialTheme.typography.bodyLargeEmphasized,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

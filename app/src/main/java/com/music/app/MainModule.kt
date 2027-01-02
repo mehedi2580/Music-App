@@ -66,6 +66,7 @@ import com.music.app.playback.SleepTimer
 import com.music.app.playback.equalizer.EqualizerManager
 import com.music.app.playback.processor.BalanceAudioProcessor
 import com.music.app.playback.processor.ReplayGainAudioProcessor
+import com.music.app.playback.usbdac.UsbDacController
 import com.music.app.ui.screen.backup.BackupViewModel
 import com.music.app.ui.screen.equalizer.EqualizerViewModel
 import com.music.app.ui.screen.info.InfoViewModel
@@ -144,6 +145,12 @@ private val mainModule = module {
     }
     single {
         AudioOutputObserver(context = androidContext())
+    }
+    single {
+        UsbDacController(
+            context = androidContext(),
+            audioOutputObserver = get()
+        )
     }
     single {
         MediaEventBus()
@@ -316,6 +323,7 @@ private val viewModule = module {
         EqualizerViewModel(
             equalizerManager = get(),
             audioOutputObserver = get(),
+            usbDacController = get(),
             mediaStoreWriter = get()
         )
     }
